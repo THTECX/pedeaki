@@ -1,5 +1,5 @@
 const path = require("path");
-const proj = "C:/Users/icaro/OneDrive/Área de Trabalho/MarlonAÇAI TOCANTINS/acaidodudu";
+const proj = path.resolve(__dirname, "..", "..");
 const esbuild = require(path.join(proj, "node_modules", "esbuild"));
 const h = __dirname;
 esbuild.build({

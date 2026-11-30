@@ -23,6 +23,7 @@ const PROIBIDOS = [
     'isScaleModalOpen',
     'isCategoryModalOpen',
     'isAddonModalOpen',
+    'variacaoDe',
     // Achado pela auditoria de 01/10/2026: avisoAtalho decide se C/R/B/N/X
     // disparam, mas nao estava nesta lista -- so' "funcionava" porque o
     // useEffect de registro roda em todo render (sem array de deps) e
