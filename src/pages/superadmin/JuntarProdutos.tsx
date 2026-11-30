@@ -8,7 +8,9 @@ import { sugerirJuncoes, lerPreco, type Produto, type Opcao, type Sugestao } fro
  * "Especial (4 fatias)", "Especial (8 fatias)" -> "Especial" com o grupo Fatias: 4 fatias, 8 fatias.
  * O Ikarus confere, corrige e confirma. Fica o primeiro produto (foto e descrição dele); os outros saem.
  */
-const campo = 'w-full rounded-lg border border-gray-600 bg-gray-700 p-2 text-white placeholder:text-gray-400 focus:ring-2 focus:ring-blue-500';
+// caixa: sem largura (para w-24/w-28 valerem; com w-full junto o w-full ganha e espreme o nome no celular)
+const caixa = 'min-w-0 rounded-lg border border-gray-600 bg-gray-700 p-2 text-white placeholder:text-gray-400 focus:ring-2 focus:ring-blue-500';
+const campo = `w-full ${caixa}`;
 
 export const JuntarProdutos: React.FC<{ loja: { id: string; name: string }; chamar: (corpo: object) => Promise<any>; onVoltar: () => void }> = ({ loja, chamar, onVoltar }) => {
     const [sugestoes, setSugestoes] = useState<Sugestao[] | null>(null);
@@ -62,13 +64,13 @@ export const JuntarProdutos: React.FC<{ loja: { id: string; name: string }; cham
                     <div className="flex items-center gap-2">
                         <input type="checkbox" className="h-5 w-5 shrink-0" checked={s.marcado} onChange={e => muda(s.chave, { marcado: e.target.checked })} aria-label="Juntar este" />
                         <input className={`${campo} font-bold`} value={s.nome} onChange={e => muda(s.chave, { nome: e.target.value })} aria-label="Nome do produto" />
-                        <input className={`${campo} w-32 shrink-0`} value={s.grupo} onChange={e => muda(s.chave, { grupo: e.target.value })} aria-label="Nome do grupo" />
+                        <input className={`${caixa} w-32 shrink-0`} value={s.grupo} onChange={e => muda(s.chave, { grupo: e.target.value })} aria-label="Nome do grupo" />
                     </div>
                     <p className="text-xs text-gray-400">Categoria: {categorias[s.categoria] || s.categoria}</p>
                     {s.opcoes.map((o, i) => (
                         <div key={o.id} className="flex items-center gap-2 pl-7">
                             <input className={campo} value={o.nome} onChange={e => mudaOp(s.chave, i, { nome: e.target.value })} aria-label="Tamanho" />
-                            <input className={`${campo} w-24 shrink-0 text-right ${lerPreco(o.preco) === null ? 'border-red-400' : ''}`} inputMode="decimal" value={o.preco} onChange={e => mudaOp(s.chave, i, { preco: e.target.value })} aria-label="Preço" />
+                            <input className={`${caixa} w-24 shrink-0 text-right ${lerPreco(o.preco) === null ? 'border-red-400' : ''}`} inputMode="decimal" value={o.preco} onChange={e => mudaOp(s.chave, i, { preco: e.target.value })} aria-label="Preço" />
                         </div>
                     ))}
                 </section>

@@ -36,6 +36,15 @@ Regras:
   e em "grupo" o nome da medida (Tamanho, Fatias, Volume, Numeração). Escreva o nome de cada tamanho EXATAMENTE como
   o cardápio escreve ("8 fatias", "30 cm", "G", "500 ml"). Não troque fatias por P/M/G nem o contrário. Nesse caso,
   "preco" é o menor preço da lista.
+- Se o tamanho tiver duas medidas no cardápio (ex.: "4 FATIAS" e embaixo "20cm"), use as duas: "4 fatias (20 cm)".
+- Pizzaria costuma pôr UMA tabela de tamanhos e preços no topo da categoria (ex.: "4 fatias R$ 27, 8 fatias R$ 35,
+  10 fatias R$ 60") e depois só a lista de sabores sem preço. Nesse caso, cada sabor da categoria é um produto com
+  esses mesmos tamanhos e preços. Vale também para sabores que estão em OUTRA foto ou página com o mesmo título de
+  categoria (ex.: duas páginas "Pizzas Tradicionais", só uma com a tabela de preços).
+- Todo sabor ou produto tem nome (o título em destaque, ex.: "4 Queijos", "Frango com Cheddar"); os ingredientes
+  embaixo vão em descricao, nunca no nome.
+- Bordas, adicionais ou complementos com preço por tamanho (ex.: "Borda de Catupiry 20cm R$ 5, 30cm R$ 8"): coloque na
+  categoria "Adicionais", um produto por borda, com os tamanhos.
 - Produto de preço único: "tamanhos" vazio.
 - Se o cardápio não tiver categorias, agrupe por tipo (Lanches, Bebidas, Porções...).
 - Ignore telefone, endereço, horário, taxa de entrega e textos de propaganda.

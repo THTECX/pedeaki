@@ -15,7 +15,9 @@ interface CategoriaTela { nome: string; itens: ItemTela[] }
 /** PDF pequeno vai em base64; PDF grande sobe antes no Storage e vai só o caminho. */
 interface Arquivo { nome: string; tipo: string; base64?: string; caminho?: string; tamanho: number }
 
-const campo = 'w-full rounded-lg border border-gray-600 bg-gray-700 p-2 text-white placeholder:text-gray-400 focus:ring-2 focus:ring-blue-500';
+// caixa: sem largura (para w-24/w-28 valerem; com w-full junto o w-full ganha e espreme o nome no celular)
+const caixa = 'min-w-0 rounded-lg border border-gray-600 bg-gray-700 p-2 text-white placeholder:text-gray-400 focus:ring-2 focus:ring-blue-500';
+const campo = `w-full ${caixa}`;
 const norm = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
 const lerPreco = (s: string) => { const n = Number(String(s).replace(/[^\d,.]/g, '').replace(',', '.')); return s.trim() !== '' && Number.isFinite(n) && n >= 0 ? Math.round(n * 100) / 100 : null; };
 const precoTexto = (n: number | null) => (n === null ? '' : n.toFixed(2).replace('.', ','));
@@ -228,15 +230,15 @@ export const CardapioIAJanela: React.FC<{ loja: { id: string; name: string }; on
                                                 <input type="checkbox" className="h-5 w-5 shrink-0" checked={i.marcado} onChange={e => mudaItem(ci, ii, { marcado: e.target.checked })} aria-label="Importar este produto" />
                                                 <input className={campo} value={i.nome} onChange={e => mudaItem(ci, ii, { nome: e.target.value })} aria-label="Nome" />
                                                 {i.tamanhos.length >= 2
-                                                    ? <input className={`${campo} w-28 shrink-0`} value={i.grupo} onChange={e => mudaItem(ci, ii, { grupo: e.target.value })} aria-label="Nome do grupo" title="Nome do grupo (Tamanho, Fatias...)" />
-                                                    : <input className={`${campo} w-24 shrink-0 text-right ${faltaPreco ? 'border-red-400' : ''}`} inputMode="decimal" value={i.preco} onChange={e => mudaItem(ci, ii, { preco: e.target.value })} placeholder="preço" aria-label="Preço" />}
+                                                    ? <input className={`${caixa} w-28 shrink-0`} value={i.grupo} onChange={e => mudaItem(ci, ii, { grupo: e.target.value })} aria-label="Nome do grupo" title="Nome do grupo (Tamanho, Fatias...)" />
+                                                    : <input className={`${caixa} w-24 shrink-0 text-right ${faltaPreco ? 'border-red-400' : ''}`} inputMode="decimal" value={i.preco} onChange={e => mudaItem(ci, ii, { preco: e.target.value })} placeholder="preço" aria-label="Preço" />}
                                             </div>
                                             {i.tamanhos.length >= 2 && (
                                                 <div className="mt-1 space-y-1 pl-7">
                                                     {i.tamanhos.map((t, ti) => (
                                                         <div key={ti} className="flex items-center gap-2">
                                                             <input className={`${campo} text-sm`} value={t.nome} onChange={e => mudaTam(ci, ii, ti, { nome: e.target.value })} aria-label="Tamanho" />
-                                                            <input className={`${campo} w-24 shrink-0 text-right text-sm ${(lerPreco(t.preco) || 0) > 0 ? '' : 'border-red-400'}`} inputMode="decimal" value={t.preco} onChange={e => mudaTam(ci, ii, ti, { preco: e.target.value })} placeholder="preço" aria-label="Preço do tamanho" />
+                                                            <input className={`${caixa} w-24 shrink-0 text-right text-sm ${(lerPreco(t.preco) || 0) > 0 ? '' : 'border-red-400'}`} inputMode="decimal" value={t.preco} onChange={e => mudaTam(ci, ii, ti, { preco: e.target.value })} placeholder="preço" aria-label="Preço do tamanho" />
                                                             <button onClick={() => { const resto = i.tamanhos.filter((_, z) => z !== ti); mudaItem(ci, ii, resto.length >= 2 ? { tamanhos: resto } : { tamanhos: [], preco: resto[0]?.preco ?? i.preco }); }} className="text-xs text-red-300" aria-label="Tirar tamanho">tirar</button>
                                                         </div>
                                                     ))}
