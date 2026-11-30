@@ -4,7 +4,10 @@
  *           NÃO grava nada: a tela mostra para o Ikarus revisar.
  *  - 'importar': grava o que foi revisado nas categorias e nos produtos da loja escolhida.
  *
- * Variáveis na Vercel: GEMINI_API_KEY (Google AI Studio, plano grátis); opcional GEMINI_MODELO.
+ *  - 'chave_ver' / 'chave_salvar': a chave do Gemini colada pelo Ikarus no próprio Super Admin (fica em
+ *           plataforma_segredos, nome 'gemini', que só a chave de serviço lê). Nunca volta para a tela.
+ *
+ * Chave: a do painel vale primeiro; sem ela, usa GEMINI_API_KEY da Vercel. Opcional GEMINI_MODELO.
  */
 import { criarClientes } from './_asaas.js';
 
@@ -19,8 +22,9 @@ Regras:
 - nome: como está no cardápio, com a primeira letra maiúscula. Sem o preço no nome.
 - descricao: ingredientes ou detalhes que aparecem junto do produto; vazio se não houver. Não invente.
 - preco: número em reais (ex.: 25.9). Se não der para ler com certeza, use null.
-- Produto com vários tamanhos ou versões com preços diferentes (P/M/G, 300 ml/500 ml, simples/duplo):
-  crie um produto para cada um, com o tamanho no fim do nome, ex.: "Pizza Calabresa (G)".
+- Produto com vários tamanhos ou versões com preços diferentes (P/M/G, 4/8/10 fatias, 300 ml/500 ml, simples/duplo,
+  numeração): crie um produto para cada um, com a medida no fim do nome EXATAMENTE como o cardápio escreve,
+  ex.: "Pizza Calabresa (8 fatias)", "Açaí (500 ml)", "Pizza Calabresa (G)". Não troque fatias por P/M/G nem o contrário.
 - Se o cardápio não tiver categorias, agrupe por tipo (Lanches, Bebidas, Porções...).
 - Ignore telefone, endereço, horário, taxa de entrega e textos de propaganda.
 - Adicionais ou complementos vendidos à parte (ex.: "Adicional bacon R$ 4"): coloque numa categoria "Adicionais".`;
@@ -81,8 +85,28 @@ async function admin({ authorization, env, buscar }) {
     return r.ok && (await r.json().catch(() => false)) === true;
 }
 
-async function ler(corpo, { env, buscar }) {
-    if (!env.GEMINI_API_KEY) return { status: 500, corpo: { erro: 'Falta a GEMINI_API_KEY na Vercel.' } };
+async function chaveDoPainel(sup) {
+    try { const [l] = await sup('/rest/v1/plataforma_segredos?nome=eq.gemini&select=valor'); return (l && l.valor) || ''; } catch { return ''; }
+}
+
+async function chaveVer({ env, sup }) {
+    const painel = await chaveDoPainel(sup);
+    return { status: 200, corpo: { configurada: !!(painel || env.GEMINI_API_KEY), origem: painel ? 'painel' : env.GEMINI_API_KEY ? 'vercel' : null } };
+}
+
+async function chaveSalvar(corpo, { buscar, sup }) {
+    const chave = String(corpo.chave || '').trim();
+    if (chave.length < 20 || chave.length > 200 || /\s/.test(chave)) return { status: 400, corpo: { erro: 'Essa chave não parece certa. Copie de novo no Google AI Studio.' } };
+    // Testa no Google antes de guardar: chave errada não chega a ser salva.
+    const r = await buscar('https://generativelanguage.googleapis.com/v1beta/models?pageSize=1', { headers: { 'x-goog-api-key': chave } });
+    if (r.status === 400 || r.status === 401 || r.status === 403) return { status: 400, corpo: { erro: 'O Google não aceitou essa chave. Confira se copiou inteira.' } };
+    await sup('/rest/v1/plataforma_segredos?on_conflict=nome', { method: 'POST', headers: { Prefer: 'resolution=merge-duplicates,return=minimal' }, body: JSON.stringify({ nome: 'gemini', valor: chave }) });
+    return { status: 200, corpo: { ok: true } };
+}
+
+async function ler(corpo, { env, buscar, sup }) {
+    const chave = (await chaveDoPainel(sup)) || env.GEMINI_API_KEY;
+    if (!chave) return { status: 500, corpo: { erro: 'Falta a chave do Gemini. Cole a chave aqui no Super Admin.' } };
     const arquivos = Array.isArray(corpo.arquivos) ? corpo.arquivos : [];
     const texto = limpa(corpo.texto, 30000);
     if (!arquivos.length && !texto) return { status: 400, corpo: { erro: 'Mande uma foto, um PDF ou cole o texto do cardápio.' } };
@@ -102,14 +126,14 @@ async function ler(corpo, { env, buscar }) {
     let ultimo = '';
     for (const modelo of modelos) {
         const r = await buscar(`https://generativelanguage.googleapis.com/v1beta/models/${enc(modelo)}:generateContent`, {
-            method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': env.GEMINI_API_KEY }, body: JSON.stringify(pedido),
+            method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': chave }, body: JSON.stringify(pedido),
         });
         const j = await r.json().catch(() => ({}));
         if (r.status === 404) { ultimo = `modelo ${modelo} não existe`; continue; }
         if (r.status === 429) return { status: 429, corpo: { erro: 'O limite grátis do Gemini foi atingido. Espere 1 minuto e tente de novo.' } };
         if (r.status === 400 || r.status === 403) {
             const m = (j.error && j.error.message) || '';
-            return { status: 400, corpo: { erro: /api key/i.test(m) ? 'A GEMINI_API_KEY da Vercel não foi aceita pelo Google.' : `O Gemini recusou: ${m.slice(0, 200)}` } };
+            return { status: 400, corpo: { erro: /api key/i.test(m) ? 'A chave do Gemini não foi aceita pelo Google. Cole uma chave nova.' : `O Gemini recusou: ${m.slice(0, 200)}` } };
         }
         if (!r.ok) { ultimo = `Gemini ${r.status}`; continue; }
         const txt = (((j.candidates || [])[0] || {}).content || {}).parts?.map(p => p.text || '').join('') || '';
@@ -154,9 +178,11 @@ async function importar(corpo, { sup }) {
 
 export async function tratar({ authorization, corpo, env, buscar }) {
     corpo = corpo || {};
-    if (corpo.acao !== 'ler' && corpo.acao !== 'importar') return { status: 400, corpo: { erro: 'acao invalida' } };
+    if (!['ler', 'importar', 'chave_ver', 'chave_salvar'].includes(corpo.acao)) return { status: 400, corpo: { erro: 'acao invalida' } };
     if (!(await admin({ authorization, env, buscar }))) return { status: 401, corpo: { erro: 'Só o administrador do Pede Aki. Entre de novo.' } };
     const ctx = { env, buscar, ...criarClientes(env, buscar) };
+    if (corpo.acao === 'chave_ver') return chaveVer(ctx);
+    if (corpo.acao === 'chave_salvar') return chaveSalvar(corpo, ctx);
     return corpo.acao === 'ler' ? ler(corpo, ctx) : importar(corpo, ctx);
 }
 

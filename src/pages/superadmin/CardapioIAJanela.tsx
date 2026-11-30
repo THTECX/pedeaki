@@ -40,6 +40,10 @@ export const CardapioIAJanela: React.FC<{ loja: { id: string; name: string }; on
     const [cats, setCats] = useState<CategoriaTela[] | null>(null);
     const [existentes, setExistentes] = useState<Set<string>>(new Set());
     const [pronto, setPronto] = useState('');
+    // Chave do Gemini: null = ainda vendo; a tela mostra o campo quando não há chave ou quando o Ikarus quer trocar.
+    const [temChave, setTemChave] = useState<boolean | null>(null);
+    const [trocarChave, setTrocarChave] = useState(false);
+    const [chave, setChave] = useState('');
 
     useEffect(() => {
         supabase.from('menu_items').select('name').eq('store_id', loja.id).limit(5000)
@@ -54,6 +58,18 @@ export const CardapioIAJanela: React.FC<{ loja: { id: string; name: string }; on
         const j = await r.json().catch(() => ({}));
         if (!r.ok) throw new Error(j.erro || (r.status === 413 ? 'Arquivos grandes demais. Mande menos fotos por vez.' : 'Não foi possível concluir agora.'));
         return j;
+    };
+
+    useEffect(() => {
+        chamar({ acao: 'chave_ver' }).then(j => setTemChave(!!j.configurada)).catch(() => setTemChave(true));
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, []);
+
+    const salvarChave = async () => {
+        setErro(''); setOcupado('Conferindo a chave no Google...');
+        try { await chamar({ acao: 'chave_salvar', chave }); setTemChave(true); setTrocarChave(false); setChave(''); }
+        catch (e) { setErro((e as Error).message); }
+        setOcupado('');
     };
 
     const escolher = async (lista: FileList | null) => {
@@ -116,7 +132,7 @@ export const CardapioIAJanela: React.FC<{ loja: { id: string; name: string }; on
             </>
             : <>
                 <BotaoCancelar onClick={onFechar} />
-                <button onClick={lerComIA} disabled={!!ocupado || (!arquivos.length && !texto.trim())} className="rounded-lg bg-blue-600 px-5 py-2.5 font-bold text-white disabled:opacity-50">Ler com IA</button>
+                <button onClick={lerComIA} disabled={!!ocupado || !temChave || (!arquivos.length && !texto.trim())} className="rounded-lg bg-blue-600 px-5 py-2.5 font-bold text-white disabled:opacity-50">Ler com IA</button>
             </>;
 
     return (
@@ -126,7 +142,19 @@ export const CardapioIAJanela: React.FC<{ loja: { id: string; name: string }; on
                 {ocupado && <p className="rounded-lg bg-blue-900/40 p-3 text-sm text-blue-100">{ocupado}</p>}
                 {pronto && <p className="rounded-lg bg-green-900/50 p-4 text-base font-bold text-green-200">{pronto}</p>}
 
-                {!cats && !pronto && (
+                {(temChave === false || trocarChave) && !pronto && (
+                    <section className="space-y-2 rounded-xl border border-amber-500/60 bg-amber-900/20 p-3">
+                        <p className="text-sm font-bold text-amber-200">{temChave ? 'Trocar a chave do Gemini' : 'Falta a chave do Gemini'}</p>
+                        <p className="text-xs text-gray-300">Pegue em aistudio.google.com, em Get API key. É grátis. A chave fica guardada no servidor e não aparece mais na tela.</p>
+                        <input className={campo} value={chave} onChange={e => setChave(e.target.value)} placeholder="Cole a chave aqui" autoComplete="off" spellCheck={false} />
+                        <div className="flex gap-2">
+                            <button onClick={salvarChave} disabled={!!ocupado || chave.trim().length < 20} className="rounded-lg bg-amber-600 px-4 py-2 text-sm font-bold text-white disabled:opacity-50">Salvar chave</button>
+                            {trocarChave && <button onClick={() => { setTrocarChave(false); setChave(''); }} className="rounded-lg bg-gray-700 px-4 py-2 text-sm">Cancelar</button>}
+                        </div>
+                    </section>
+                )}
+
+                {!cats && !pronto && temChave !== false && (
                     <>
                         <p className="text-sm text-gray-400">Tire foto do cardápio (uma por página), escolha da galeria, mande o PDF ou cole o texto. A IA separa categorias, nomes, descrições e preços. Você revisa antes de gravar.</p>
                         <label className="flex cursor-pointer flex-col items-center justify-center rounded-xl border-2 border-dashed border-gray-500 p-6 text-center hover:border-blue-400">
@@ -149,6 +177,7 @@ export const CardapioIAJanela: React.FC<{ loja: { id: string; name: string }; on
                             <label className="mb-1 block text-sm font-bold">Ou cole o texto do cardápio</label>
                             <textarea className={`${campo} h-32`} value={texto} onChange={e => setTexto(e.target.value)} placeholder={'X-Burguer - pão, carne, queijo ... R$ 18,00\nCoca-Cola lata ... R$ 6,00'} />
                         </div>
+                        {temChave && !trocarChave && <button onClick={() => setTrocarChave(true)} className="text-xs text-gray-400 underline">Trocar a chave do Gemini</button>}
                     </>
                 )}
 
