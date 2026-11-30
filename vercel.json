@@ -12,5 +12,10 @@
             "source": "/((?!api/|assets|public|favicon|pwa-|sw.js|push-sw.js|workbox-|manifest.webmanifest).*)",
             "destination": "/index.html"
         }
-    ]
+    ],
+    "functions": {
+        "api/cardapio-ia.js": {
+            "maxDuration": 60
+        }
+    }
 }

@@ -1,0 +1,188 @@
+import React, { useEffect, useMemo, useState } from 'react';
+import { supabase } from '../../services/supabaseService';
+import { Janela, BotaoCancelar } from './Janela';
+
+/**
+ * Importar cardápio com IA (Gemini). Fotos (câmera ou galeria), PDF ou texto colado -> a IA devolve categorias e
+ * produtos -> o Ikarus revisa tudo aqui -> só então grava na loja. Nada entra sem passar pela revisão.
+ */
+interface ItemIA { nome: string; descricao: string; preco: number | null }
+interface CategoriaIA { nome: string; itens: ItemIA[] }
+interface ItemTela { nome: string; descricao: string; preco: string; marcado: boolean; jaExiste: boolean }
+interface CategoriaTela { nome: string; itens: ItemTela[] }
+interface Arquivo { nome: string; tipo: string; base64: string; tamanho: number }
+
+const campo = 'w-full rounded-lg border border-gray-600 bg-gray-700 p-2 text-white placeholder:text-gray-400 focus:ring-2 focus:ring-blue-500';
+const norm = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+const lerPreco = (s: string) => { const n = Number(String(s).replace(/[^\d,.]/g, '').replace(',', '.')); return s.trim() !== '' && Number.isFinite(n) && n >= 0 ? Math.round(n * 100) / 100 : null; };
+const precoTexto = (n: number | null) => (n === null ? '' : n.toFixed(2).replace('.', ','));
+
+/** Foto do celular (3 a 8 MB) vira um JPEG de até 1600 px (uns 300 KB): cabe no envio e a IA lê igual. */
+async function comprimirFoto(f: File): Promise<Arquivo> {
+    const bmp = await createImageBitmap(f);
+    const escala = Math.min(1, 1600 / Math.max(bmp.width, bmp.height));
+    const c = document.createElement('canvas');
+    c.width = Math.round(bmp.width * escala); c.height = Math.round(bmp.height * escala);
+    c.getContext('2d')!.drawImage(bmp, 0, 0, c.width, c.height);
+    const url = c.toDataURL('image/jpeg', 0.82);
+    const base64 = url.split(',')[1];
+    return { nome: f.name, tipo: 'image/jpeg', base64, tamanho: Math.round(base64.length * 0.75) };
+}
+function lerBase64(f: File): Promise<string> {
+    return new Promise((ok, falha) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(',')[1]); r.onerror = falha; r.readAsDataURL(f); });
+}
+
+export const CardapioIAJanela: React.FC<{ loja: { id: string; name: string }; onFechar: () => void }> = ({ loja, onFechar }) => {
+    const [arquivos, setArquivos] = useState<Arquivo[]>([]);
+    const [texto, setTexto] = useState('');
+    const [ocupado, setOcupado] = useState('');
+    const [erro, setErro] = useState('');
+    const [cats, setCats] = useState<CategoriaTela[] | null>(null);
+    const [existentes, setExistentes] = useState<Set<string>>(new Set());
+    const [pronto, setPronto] = useState('');
+
+    useEffect(() => {
+        supabase.from('menu_items').select('name').eq('store_id', loja.id).limit(5000)
+            .then(({ data }) => setExistentes(new Set((data || []).map((d: { name: string }) => norm(d.name)))));
+    }, [loja.id]);
+
+    const chamar = async (corpo: object) => {
+        const { data } = await supabase.auth.getSession();
+        const token = data.session?.access_token;
+        if (!token) throw new Error('Sessão expirada. Entre de novo.');
+        const r = await fetch('/api/cardapio-ia', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` }, body: JSON.stringify(corpo) });
+        const j = await r.json().catch(() => ({}));
+        if (!r.ok) throw new Error(j.erro || (r.status === 413 ? 'Arquivos grandes demais. Mande menos fotos por vez.' : 'Não foi possível concluir agora.'));
+        return j;
+    };
+
+    const escolher = async (lista: FileList | null) => {
+        if (!lista) return;
+        setErro(''); setOcupado('Preparando os arquivos...');
+        try {
+            const novos: Arquivo[] = [];
+            for (const f of Array.from(lista)) {
+                if (f.type === 'application/pdf') {
+                    if (f.size > 3 * 1024 * 1024) { setErro(`${f.name}: PDF maior que 3 MB. Mande as páginas como foto ou print.`); continue; }
+                    novos.push({ nome: f.name, tipo: f.type, base64: await lerBase64(f), tamanho: f.size });
+                } else if (f.type.startsWith('image/')) {
+                    novos.push(await comprimirFoto(f));
+                } else setErro(`${f.name}: use foto ou PDF.`);
+            }
+            setArquivos(a => [...a, ...novos].slice(0, 8));
+        } catch { setErro('Não consegui abrir esse arquivo. Tente tirar a foto de novo.'); }
+        setOcupado('');
+    };
+
+    const lerComIA = async () => {
+        setErro(''); setOcupado('A IA está lendo o cardápio. Pode levar até 1 minuto...');
+        try {
+            const j = await chamar({ acao: 'ler', arquivos: arquivos.map(a => ({ tipo: a.tipo, base64: a.base64 })), texto });
+            setCats((j.categorias as CategoriaIA[]).map(c => ({
+                nome: c.nome,
+                itens: c.itens.map(i => { const jaExiste = existentes.has(norm(i.nome)); return { nome: i.nome, descricao: i.descricao || '', preco: precoTexto(i.preco), marcado: !jaExiste, jaExiste }; }),
+            })));
+        } catch (e) { setErro((e as Error).message); }
+        setOcupado('');
+    };
+
+    const total = useMemo(() => (cats || []).reduce((s, c) => s + c.itens.filter(i => i.marcado && lerPreco(i.preco) !== null && i.nome.trim()).length, 0), [cats]);
+    const semPreco = useMemo(() => (cats || []).reduce((s, c) => s + c.itens.filter(i => i.marcado && lerPreco(i.preco) === null).length, 0), [cats]);
+
+    const mudaItem = (ci: number, ii: number, m: Partial<ItemTela>) => setCats(cs => cs!.map((c, x) => x !== ci ? c : { ...c, itens: c.itens.map((i, y) => y !== ii ? i : { ...i, ...m }) }));
+    const mudaCat = (ci: number, m: Partial<CategoriaTela>) => setCats(cs => cs!.map((c, x) => x !== ci ? c : { ...c, ...m }));
+
+    const importar = async () => {
+        if (!cats || !total) return;
+        if (!window.confirm(`Importar ${total} produto(s) para ${loja.name}?`)) return;
+        setErro(''); setOcupado('Gravando no cardápio da loja...');
+        try {
+            const categorias = cats.map(c => ({
+                nome: c.nome.trim() || 'Outros',
+                itens: c.itens.filter(i => i.marcado && i.nome.trim() && lerPreco(i.preco) !== null).map(i => ({ nome: i.nome.trim(), descricao: i.descricao.trim(), preco: lerPreco(i.preco) })),
+            })).filter(c => c.itens.length);
+            const j = await chamar({ acao: 'importar', store_id: loja.id, categorias });
+            setPronto(`${j.produtos} produto(s) importado(s)${j.categorias_novas ? ` e ${j.categorias_novas} categoria(s) nova(s)` : ''}. Agora é só conferir no painel da loja e pôr as fotos.`);
+        } catch (e) { setErro((e as Error).message); }
+        setOcupado('');
+    };
+
+    const rodape = pronto
+        ? <BotaoCancelar onClick={onFechar} rotulo="Fechar" />
+        : cats
+            ? <>
+                <BotaoCancelar onClick={() => setCats(null)} rotulo="Voltar" />
+                <button onClick={importar} disabled={!!ocupado || !total} className="rounded-lg bg-blue-600 px-5 py-2.5 font-bold text-white disabled:opacity-50">Importar {total}</button>
+            </>
+            : <>
+                <BotaoCancelar onClick={onFechar} />
+                <button onClick={lerComIA} disabled={!!ocupado || (!arquivos.length && !texto.trim())} className="rounded-lg bg-blue-600 px-5 py-2.5 font-bold text-white disabled:opacity-50">Ler com IA</button>
+            </>;
+
+    return (
+        <Janela titulo={`Cardápio com IA: ${loja.name}`} onFechar={onFechar} rodape={rodape} larga>
+            <div className="space-y-4 text-gray-200">
+                {erro && <p className="rounded-lg bg-red-900/50 p-3 text-sm font-bold text-red-200">{erro}</p>}
+                {ocupado && <p className="rounded-lg bg-blue-900/40 p-3 text-sm text-blue-100">{ocupado}</p>}
+                {pronto && <p className="rounded-lg bg-green-900/50 p-4 text-base font-bold text-green-200">{pronto}</p>}
+
+                {!cats && !pronto && (
+                    <>
+                        <p className="text-sm text-gray-400">Tire foto do cardápio (uma por página), escolha da galeria, mande o PDF ou cole o texto. A IA separa categorias, nomes, descrições e preços. Você revisa antes de gravar.</p>
+                        <label className="flex cursor-pointer flex-col items-center justify-center rounded-xl border-2 border-dashed border-gray-500 p-6 text-center hover:border-blue-400">
+                            <span className="text-lg font-bold text-white">Foto ou PDF do cardápio</span>
+                            <span className="text-sm text-gray-400">câmera, galeria ou arquivo (até 8)</span>
+                            <input type="file" accept="image/*,application/pdf" multiple className="hidden" onChange={e => { void escolher(e.target.files); e.target.value = ''; }} />
+                        </label>
+                        {arquivos.length > 0 && (
+                            <ul className="space-y-1 text-sm">
+                                {arquivos.map((a, i) => (
+                                    <li key={i} className="flex items-center gap-2 rounded bg-gray-700 px-3 py-2">
+                                        <span className="flex-1 truncate">{a.tipo === 'application/pdf' ? 'PDF' : 'Foto'} {i + 1}: {a.nome}</span>
+                                        <span className="text-gray-400">{Math.round(a.tamanho / 1024)} KB</span>
+                                        <button onClick={() => setArquivos(l => l.filter((_, x) => x !== i))} className="text-red-300">tirar</button>
+                                    </li>
+                                ))}
+                            </ul>
+                        )}
+                        <div>
+                            <label className="mb-1 block text-sm font-bold">Ou cole o texto do cardápio</label>
+                            <textarea className={`${campo} h-32`} value={texto} onChange={e => setTexto(e.target.value)} placeholder={'X-Burguer - pão, carne, queijo ... R$ 18,00\nCoca-Cola lata ... R$ 6,00'} />
+                        </div>
+                    </>
+                )}
+
+                {cats && !pronto && (
+                    <>
+                        <p className="text-sm text-gray-400">
+                            Confira e corrija o que precisar. Produto que já existe na loja vem desmarcado. Sem preço não entra.
+                            {semPreco > 0 && <span className="font-bold text-amber-300"> {semPreco} marcado(s) sem preço.</span>}
+                        </p>
+                        {cats.map((c, ci) => (
+                            <section key={ci} className="space-y-2 rounded-xl border border-gray-700 p-3">
+                                <div className="flex items-center gap-2">
+                                    <input className={`${campo} font-bold`} value={c.nome} onChange={e => mudaCat(ci, { nome: e.target.value })} aria-label="Nome da categoria" />
+                                    <button onClick={() => mudaCat(ci, { itens: c.itens.map(i => ({ ...i, marcado: !c.itens.every(x => x.marcado) })) })} className="shrink-0 rounded bg-gray-700 px-2 py-2 text-xs">todos</button>
+                                </div>
+                                {c.itens.map((i, ii) => {
+                                    const faltaPreco = lerPreco(i.preco) === null;
+                                    return (
+                                        <div key={ii} className={`rounded-lg p-2 ${i.marcado ? 'bg-gray-700/60' : 'bg-gray-900/40 opacity-60'}`}>
+                                            <div className="flex items-center gap-2">
+                                                <input type="checkbox" className="h-5 w-5 shrink-0" checked={i.marcado} onChange={e => mudaItem(ci, ii, { marcado: e.target.checked })} aria-label="Importar este produto" />
+                                                <input className={campo} value={i.nome} onChange={e => mudaItem(ci, ii, { nome: e.target.value })} aria-label="Nome" />
+                                                <input className={`${campo} w-24 shrink-0 text-right ${faltaPreco ? 'border-red-400' : ''}`} inputMode="decimal" value={i.preco} onChange={e => mudaItem(ci, ii, { preco: e.target.value })} placeholder="preço" aria-label="Preço" />
+                                            </div>
+                                            <input className={`${campo} mt-1 text-sm`} value={i.descricao} onChange={e => mudaItem(ci, ii, { descricao: e.target.value })} placeholder="descrição (opcional)" aria-label="Descrição" />
+                                            {i.jaExiste && <p className="mt-1 text-xs text-amber-300">Já existe um produto com esse nome na loja.</p>}
+                                        </div>
+                                    );
+                                })}
+                            </section>
+                        ))}
+                    </>
+                )}
+            </div>
+        </Janela>
+    );
+};
