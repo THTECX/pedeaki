@@ -28,6 +28,8 @@ import introJs from 'intro.js';
 import { MIN_ORDER_VALUE } from '../constants';
 import { SaboresComQuantidade, totalUnidadesPorSabor, totalValorPorSabor, montarLinhasPorSabor } from '../components/SaboresComQuantidade';
 import { PrecoDoItem } from '../components/PrecoDoItem';
+import { ModalVariacoes } from '../components/ModalVariacoes';
+import { temVariacoes, refazerItem } from '../utils/variacoes';
 import { ImagemProduto } from '../components/ImagemProduto';
 
 const sanitizeHtmlEntities = (text?: string) => {
@@ -2596,6 +2598,13 @@ const CustomerPage: React.FC<{ pedeAki?: boolean }> = ({ pedeAki = false }) => {
                 base.forEach((it, idx) => {
                     const atual = menu.menuItems.find(m => String(m.id) === String(it.id));
                     if (!atual || !atual.isAvailable) { faltou.push(it.name); return; }
+                    // Produto com variação: refaz pelo tamanho e sabores escolhidos (o preço "a partir de" cobraria a menos).
+                    if (temVariacoes(atual)) {
+                        const refeito = refazerItem(it as CartItem, atual, menu.menuItems);
+                        if (!refeito) { faltou.push(it.name); return; }
+                        novos.push({ ...refeito, cartId: `${it.id}-${Date.now()}-${idx}` });
+                        return;
+                    }
                     novos.push({ ...it, price: Number(atual.price) || it.price, cartId: `${it.id}-${Date.now()}-${idx}` } as CartItem);
                 });
                 if (novos.length === 0) { alert('Os itens do último pedido não estão disponíveis agora. Escolha no cardápio.'); return; }
@@ -2981,7 +2990,7 @@ const CustomerPage: React.FC<{ pedeAki?: boolean }> = ({ pedeAki = false }) => {
         // Check if item has any linked addons (flavors, extras) or category addons
         const hasAddons = (item.selectedAddons && item.selectedAddons.length > 0) || (item.addons && item.addons.length > 0);
 
-        if (category?.name === 'Bebidas' && !hasAddons) {
+        if (category?.name === 'Bebidas' && !hasAddons && !temVariacoes(item)) {
             handleDirectAddToCart(item);
         } else {
             setSelectedItem(item);
@@ -3180,7 +3189,10 @@ const CustomerPage: React.FC<{ pedeAki?: boolean }> = ({ pedeAki = false }) => {
                     setIsCartOpen(true);
                 }}
             />
-            {selectedItem && (
+            {selectedItem && temVariacoes(selectedItem) && (
+                <ModalVariacoes item={selectedItem} todos={menu.menuItems} onAddToCart={handleAddToCart} onClose={() => setSelectedItem(null)} />
+            )}
+            {selectedItem && !temVariacoes(selectedItem) && (
                 <ItemDetailModal
                     item={selectedItem}
                     comboPrice={settings?.comboPrice ?? 13.00}

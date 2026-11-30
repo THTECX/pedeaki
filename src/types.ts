@@ -84,9 +84,15 @@ export interface Addon {
    * Sem tipo = lista antiga de sempre. Não confundir com addonGroup (passos do Milkshake).
    */
   tipoComplemento?: TipoComplemento;
+  /** Preço por tamanho (chave = nome da opção em minúsculas, ex.: "30 cm": 8). Sem a linha, vale `price`. */
+  precosPorTamanho?: Record<string, number> | null;
 }
 
 export type TipoComplemento = 'sabor' | 'opcional' | 'adicional';
+
+/** Variações do produto (src/utils/variacoes.ts). Gravadas em menu_items.variacoes (jsonb). */
+export interface OpcaoVariacao { id: string; nome: string; preco: number; pausada?: boolean; /** pizza dividida: até quantos sabores neste tamanho */ maxSabores?: number }
+export interface GrupoVariacao { id: string; nome: string; /** define = o preço da opção é o preço do produto; soma = soma ao preço */ modo: 'define' | 'soma'; opcoes: OpcaoVariacao[] }
 
 export interface MenuItem {
   id: number;
@@ -117,6 +123,8 @@ export interface MenuItem {
    * site, e cada sabor com quantidade vira uma linha do carrinho.
    */
   saboresComQuantidade?: boolean;
+  /** Grupos de variação (fatias, tamanho, numeração...). Vazio ou null = produto de preço único, como sempre. */
+  variacoes?: GrupoVariacao[] | null;
   allowedAddons?: string[];
   addons?: Addon[];
   printed?: boolean;
@@ -164,6 +172,10 @@ export interface CartItem extends MenuItem {
   isLoyaltyRedemption?: boolean;
   /** Quantos pontos este resgate custou (para o ledger, ao criar o pedido). */
   loyaltyPointsCost?: number;
+  /** Produto com variação: opção escolhida em cada grupo (o banco confere o preço por aqui). */
+  escolhas?: { g: string; o: string }[];
+  /** Pizza dividida: ids dos OUTROS sabores (o próprio produto é o `id`). */
+  sabores?: number[];
 }
 
 export type OrderType = 'Entrega' | 'Balcão' | 'Retirada';

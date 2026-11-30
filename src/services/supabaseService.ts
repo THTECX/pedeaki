@@ -192,11 +192,13 @@ export const mapAddonFromDB = (addon: any): Addon => {
         isAvailable: addon.is_available ?? addon.isAvailable ?? true,
         addonGroup: addon.addon_group || addon.addonGroup || undefined,
         tipoComplemento: addon.tipo_complemento || addon.tipoComplemento || undefined,
+        // Só aparece quando a coluna existe (SQL 25): assim salvar o adicional antes do SQL não manda coluna que não há.
+        ...('precos_por_tamanho' in addon ? { precosPorTamanho: addon.precos_por_tamanho } : {}),
     };
 };
 
 export const mapAddonToDB = (addon: Partial<Addon>) => {
-    const { id, categoryId, isAvailable, isSelected, daysOfWeek, addonGroup, tipoComplemento, ...rest } = addon as any;
+    const { id, categoryId, isAvailable, isSelected, daysOfWeek, addonGroup, tipoComplemento, precosPorTamanho, precos_por_tamanho, ...rest } = addon as any;
     const payload: any = { ...rest };
     if (categoryId !== undefined) payload.category_id = categoryId;
     if (isAvailable !== undefined) payload.is_available = isAvailable;
@@ -204,6 +206,8 @@ export const mapAddonToDB = (addon: Partial<Addon>) => {
     if (addonGroup !== undefined) payload.addon_group = addonGroup || null;
     // undefined = não mexe (banco sem a coluna continua salvando); null = o admin tirou o tipo.
     if (tipoComplemento !== undefined) payload.tipo_complemento = tipoComplemento || null;
+    // Só manda quando a tela mexeu (antes do SQL 25 a coluna não existe e o salvar quebraria).
+    if (precosPorTamanho !== undefined) payload.precos_por_tamanho = precosPorTamanho && Object.keys(precosPorTamanho).length ? precosPorTamanho : null;
 
     delete payload.categoryId;
     delete payload.isAvailable;

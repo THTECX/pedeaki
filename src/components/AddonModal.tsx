@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { X } from 'lucide-react';
 import { Addon, Category, TipoComplemento } from '../types';
+import { chaveOpcao } from '../utils/variacoes';
 
 interface AddonModalProps {
     isOpen: boolean;
@@ -11,6 +12,8 @@ interface AddonModalProps {
     tipoPadrao?: TipoComplemento;
     storeId: string;
     categories: Category[];
+    /** Nomes dos tamanhos usados nos produtos da loja (grupo que define o preço), para o preço por tamanho. */
+    tamanhos?: string[];
 }
 
 export const AddonModal: React.FC<AddonModalProps> = ({
@@ -20,7 +23,8 @@ export const AddonModal: React.FC<AddonModalProps> = ({
     initialData,
     tipoPadrao,
     storeId,
-    categories
+    categories,
+    tamanhos = []
 }) => {
     const [formData, setFormData] = useState<Partial<Addon>>({
         name: '',
@@ -29,9 +33,17 @@ export const AddonModal: React.FC<AddonModalProps> = ({
         categoryId: undefined
     });
     const [loading, setLoading] = useState(false);
+    // Preço por tamanho (borda de 20 cm R$ 5, de 30 cm R$ 8...). Texto livre por linha; vazio = preço normal.
+    const [porTamanho, setPorTamanho] = useState(false);
+    const [precosTam, setPrecosTam] = useState<Record<string, string>>({});
+    const [tamanhoNovo, setTamanhoNovo] = useState('');
 
     useEffect(() => {
         if (!isOpen) return;
+        const mapa = initialData?.precosPorTamanho || {};
+        setPorTamanho(Object.keys(mapa).length > 0);
+        setPrecosTam(Object.fromEntries(Object.entries(mapa).map(([k, v]) => [k, String(v).replace('.', ',')])));
+        setTamanhoNovo('');
         if (initialData) {
             setFormData(initialData);
         } else {
@@ -55,10 +67,22 @@ export const AddonModal: React.FC<AddonModalProps> = ({
 
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
+        const mapa: Record<string, number> = {};
+        if (porTamanho) {
+            for (const [k, v] of Object.entries(precosTam)) {
+                if (String(v).trim() === '') continue;
+                const n = Number(String(v).replace(',', '.'));
+                if (!Number.isFinite(n) || n < 0) { alert(`Preço inválido no tamanho "${k}".`); return; }
+                mapa[chaveOpcao(k)] = Math.round(n * 100) / 100;
+            }
+        }
         setLoading(true);
         try {
+            const tinha = Object.keys(initialData?.precosPorTamanho || {}).length > 0;
             await onSave({
                 ...formData,
+                // Só manda a coluna nova quando há preço por tamanho (ou quando tinha e foi tirado).
+                ...(Object.keys(mapa).length || tinha ? { precosPorTamanho: Object.keys(mapa).length ? mapa : null } : { precosPorTamanho: undefined }),
                 store_id: storeId
             });
             onClose();
@@ -105,6 +129,33 @@ export const AddonModal: React.FC<AddonModalProps> = ({
                             className="w-full px-3 py-2 border rounded-lg focus:ring-2 focus:ring-red-500 dark:bg-gray-700 dark:border-gray-600 dark:text-white"
                             required
                         />
+                    </div>
+
+                    <div className="rounded-lg border border-gray-200 p-3 dark:border-gray-600">
+                        <label className="flex items-center gap-2 text-sm font-medium text-gray-800 dark:text-gray-200">
+                            <input type="checkbox" checked={porTamanho} onChange={e => setPorTamanho(e.target.checked)} className="h-4 w-4" />
+                            Este adicional custa diferente em cada tamanho
+                        </label>
+                        {porTamanho && (
+                            <div className="mt-2 space-y-2">
+                                <p className="text-xs text-gray-500">Ex.: borda de catupiry R$ 5 na de 20 cm, R$ 8 na de 30 cm, R$ 10 na de 35 cm. Tamanho em branco usa o preço acima.</p>
+                                {Array.from(new Set([...tamanhos.map(chaveOpcao), ...Object.keys(precosTam)])).map(k => (
+                                    <div key={k} className="flex items-center gap-2">
+                                        <span className="flex-1 text-sm text-gray-800 dark:text-gray-200">{tamanhos.find(t => chaveOpcao(t) === k) || k}</span>
+                                        <span className="text-sm text-gray-500">R$</span>
+                                        <input inputMode="decimal" value={precosTam[k] ?? ''} onChange={e => setPrecosTam(p => ({ ...p, [k]: e.target.value }))} placeholder={String(formData.price ?? '')}
+                                            className="w-24 px-2 py-1 border rounded-lg text-right dark:bg-gray-700 dark:border-gray-600 dark:text-white" aria-label={`Preço no tamanho ${k}`} />
+                                    </div>
+                                ))}
+                                <div className="flex gap-2">
+                                    <input value={tamanhoNovo} onChange={e => setTamanhoNovo(e.target.value)} placeholder="Outro tamanho (ex.: Família)"
+                                        className="flex-1 px-2 py-1 border rounded-lg text-sm dark:bg-gray-700 dark:border-gray-600 dark:text-white" />
+                                    <button type="button" onClick={() => { const k = chaveOpcao(tamanhoNovo); if (k) { setPrecosTam(p => ({ ...p, [k]: p[k] ?? '' })); setTamanhoNovo(''); } }}
+                                        className="px-3 py-1 rounded-lg bg-gray-200 text-sm dark:bg-gray-600 dark:text-white">Incluir</button>
+                                </div>
+                                <p className="text-[11px] text-gray-500">O nome tem que ser igual ao do tamanho no produto (ex.: "30 cm").</p>
+                            </div>
+                        )}
                     </div>
 
                     <div>

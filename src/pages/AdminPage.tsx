@@ -2556,6 +2556,7 @@ const AdminPage = () => {
                 tipoPadrao={filtroTipoAddon === 'sabor' || filtroTipoAddon === 'opcional' || filtroTipoAddon === 'adicional' ? filtroTipoAddon : undefined}
                 storeId={currentStore?.id || ''}
                 categories={categories}
+                tamanhos={Array.from(new Set(menuItems.flatMap(i => (i.variacoes || []).filter(g => g.modo === 'define').flatMap(g => g.opcoes.map(o => o.nome)))))}
             />
             {
                 selectedOrder && (

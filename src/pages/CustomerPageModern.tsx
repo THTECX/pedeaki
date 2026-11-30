@@ -27,6 +27,8 @@ import introJs from 'intro.js';
 import { MIN_ORDER_VALUE } from '../constants';
 import { SaboresComQuantidade, totalUnidadesPorSabor, totalValorPorSabor, montarLinhasPorSabor } from '../components/SaboresComQuantidade';
 import { PrecoDoItem } from '../components/PrecoDoItem';
+import { ModalVariacoes } from '../components/ModalVariacoes';
+import { temVariacoes } from '../utils/variacoes';
 import { ImagemProduto } from '../components/ImagemProduto';
 import { ModalComplementos, produtoTemPassos } from '../components/ModalComplementos';
 
@@ -3027,7 +3029,7 @@ const CustomerPage: React.FC = () => {
         // Check if item has any linked addons (flavors, extras) or category addons
         const hasAddons = (item.selectedAddons && item.selectedAddons.length > 0) || (item.addons && item.addons.length > 0);
 
-        if (category?.name === 'Bebidas' && !hasAddons) {
+        if (category?.name === 'Bebidas' && !hasAddons && !temVariacoes(item)) {
             handleDirectAddToCart(item);
         } else {
             setSelectedItem(item);
@@ -3240,10 +3242,13 @@ const CustomerPage: React.FC = () => {
                     porque este return sai da funcao antes de chegar no modal do
                     modo cardapio (mesma armadilha dos modais de fidelidade acima).
                     Achado em 05/10/2026: "clico e nada acontece". */}
-                {selectedItem && produtoTemPassos(selectedItem) && (
+                {selectedItem && temVariacoes(selectedItem) && (
+                    <ModalVariacoes item={selectedItem} todos={menu.menuItems} onAddToCart={handleAddToCart} onClose={() => setSelectedItem(null)} />
+                )}
+                {selectedItem && !temVariacoes(selectedItem) && produtoTemPassos(selectedItem) && (
                     <ModalComplementos item={selectedItem} onAddToCart={handleAddToCart} onClose={() => setSelectedItem(null)} />
                 )}
-                {selectedItem && !produtoTemPassos(selectedItem) && (
+                {selectedItem && !temVariacoes(selectedItem) && !produtoTemPassos(selectedItem) && (
                     <ItemDetailModal
                         item={selectedItem}
                         comboPrice={settings?.comboPrice ?? 13.00}
@@ -3486,10 +3491,13 @@ const CustomerPage: React.FC = () => {
             )}
 
             {/* Produto com item de tipo (sabor/opcional/adicional) abre o passo a passo -- 21/10/2026. */}
-            {selectedItem && produtoTemPassos(selectedItem) && (
+            {selectedItem && temVariacoes(selectedItem) && (
+                    <ModalVariacoes item={selectedItem} todos={menu.menuItems} onAddToCart={handleAddToCart} onClose={() => setSelectedItem(null)} />
+                )}
+                {selectedItem && !temVariacoes(selectedItem) && produtoTemPassos(selectedItem) && (
                 <ModalComplementos item={selectedItem} onAddToCart={handleAddToCart} onClose={() => setSelectedItem(null)} />
             )}
-            {selectedItem && !produtoTemPassos(selectedItem) && (
+            {selectedItem && !temVariacoes(selectedItem) && !produtoTemPassos(selectedItem) && (
                 <ItemDetailModal
                     item={selectedItem}
                     comboPrice={settings?.comboPrice ?? 13.00}

@@ -1,5 +1,6 @@
 import React from 'react';
 import type { MenuItem } from '../types';
+import { temVariacoes, precoMinimo } from '../utils/variacoes';
 
 /**
  * Preço de vitrine do produto no site. Produto com preço R$ 0 cujo valor vem dos
@@ -8,6 +9,8 @@ import type { MenuItem } from '../types';
  * disponíveis). Produto com preço normal continua igual.
  */
 export const precoParaExibir = (item: MenuItem): { valor: number; aPartirDe: boolean } => {
+    // Produto com variação (tamanho, fatias...): "a partir de" o menor preço possível.
+    if (temVariacoes(item)) return { valor: precoMinimo(item), aPartirDe: true };
     const base = Number(item.price) || 0;
     if (base > 0) return { valor: base, aPartirDe: false };
 

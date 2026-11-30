@@ -2,6 +2,8 @@ import React, { useState, useEffect } from 'react';
 import { X } from 'lucide-react';
 import { MenuItem, Category, Addon } from '../types';
 import { uploadMenuImage } from '../services/supabaseService';
+import { EditorVariacoes } from './EditorVariacoes';
+import { validarGrupos, precoMinimo } from '../utils/variacoes';
 
 interface MenuItemModalProps {
     isOpen: boolean;
@@ -113,6 +115,15 @@ export const MenuItemModal: React.FC<MenuItemModalProps> = ({
             return;
         }
 
+        // Variações: confere e, se houver grupo que define o preço, o preço do produto vira o menor ("a partir de").
+        const v = validarGrupos(formData.variacoes || []);
+        if ('erro' in v) { alert(v.erro); return; }
+        const tinhaColuna = !!initialData && 'variacoes' in initialData;
+        const extrasVariacao: Partial<MenuItem> = v.grupos.length
+            ? { variacoes: v.grupos, price: precoMinimo({ variacoes: v.grupos, price: Number(formData.price) || 0 }) }
+            : tinhaColuna ? { variacoes: null } : {};
+        if (!v.grupos.length) delete (formData as any).variacoes;
+
         setLoading(true);
         try {
             let imageUrl = formData.image;
@@ -131,6 +142,7 @@ export const MenuItemModal: React.FC<MenuItemModalProps> = ({
                 cest: (String(formData.cest ?? '').replace(/\D/g, '') || null) as any,
                 cfopFiscal: (String(formData.cfopFiscal ?? '').replace(/\D/g, '') || null) as any,
                 csosnFiscal: (String(formData.csosnFiscal ?? '').replace(/\D/g, '') || null) as any,
+                ...extrasVariacao,
                 image: imageUrl,
                 store_id: storeId
             });
@@ -175,6 +187,9 @@ export const MenuItemModal: React.FC<MenuItemModalProps> = ({
                         </div>
                         <div>
                             <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Preço (R$)</label>
+                            {(formData.variacoes || []).some(g => g.modo === 'define') ? (
+                                <p className="rounded-lg bg-gray-100 px-3 py-2 text-sm text-gray-600 dark:bg-gray-700 dark:text-gray-300">Pelo tamanho escolhido (veja Variações)</p>
+                            ) : (
                             <input
                                 type="number"
                                 name="price"
@@ -184,6 +199,7 @@ export const MenuItemModal: React.FC<MenuItemModalProps> = ({
                                 className="w-full px-3 py-2 border rounded-lg focus:ring-2 focus:ring-red-500 dark:bg-gray-700 dark:border-gray-600 dark:text-white"
                                 required
                             />
+                            )}
                         </div>
                     </div>
 
@@ -219,6 +235,8 @@ export const MenuItemModal: React.FC<MenuItemModalProps> = ({
                             className="w-full px-3 py-2 border rounded-lg focus:ring-2 focus:ring-red-500 dark:bg-gray-700 dark:border-gray-600 dark:text-white"
                         />
                     </div>
+
+                    <EditorVariacoes grupos={formData.variacoes || []} onChange={g => setFormData(prev => ({ ...prev, variacoes: g }))} />
 
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                         <div>
