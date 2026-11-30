@@ -3,6 +3,8 @@ import { useNavigate } from 'react-router-dom';
 import { useStore } from '../contexts/StoreContext';
 import { garcomLogin, definirSessaoGarcom, fetchMenuForCustomer, createOrder, fetchAllOpenOrdersForTable, batchUpdateTableOrders, updateOrder, fetchActiveOrders, fetchSettings, supabase } from '../services/supabaseService';
 import { Category, MenuItem, CartItem, Order, PaymentMethod, Settings, Addon } from '../types';
+import { ModalVariacoes } from '../components/ModalVariacoes';
+import { temVariacoes } from '../utils/variacoes';
 import { Search, Plus, Minus, X, ChevronRight, Bike, User, LogOut, Sun, Moon, DollarSign } from 'lucide-react';
 import { normalizeString } from '../utils/searchUtils';
 import { Notification, NotificationType } from '../components/Notification';
@@ -213,7 +215,10 @@ export default function WaiterPage() {
     }, [menuItems, selectedCategoryId, searchTerm]);
 
     // Cart Logic
+    const [variacaoDe, setVariacaoDe] = useState<MenuItem | null>(null);
     const addToCart = (item: MenuItem) => {
+        // Produto com variação (tamanho, fatias, meio a meio): escolhe na janelinha.
+        if (temVariacoes(item)) { setVariacaoDe(item); return; }
         const relevantAddons = (item.selectedAddons && item.selectedAddons.length > 0) ? item.selectedAddons : (item.addons || []);
         const availableAddons = relevantAddons.filter(a => a.isAvailable !== false);
         if (availableAddons.length > 0) {
@@ -561,6 +566,12 @@ export default function WaiterPage() {
                         ))}
                     </div>
                 </div>
+            )}
+
+            {variacaoDe && (
+                <ModalVariacoes item={variacaoDe} todos={menuItems}
+                    onAddToCart={linha => setCart(prev => [...prev, linha])}
+                    onClose={() => setVariacaoDe(null)} />
             )}
 
             {/* Modals & Cart Logic (Keeping standard wait-logic for stability) */}

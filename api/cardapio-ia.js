@@ -4,11 +4,14 @@
  *           NÃO grava nada: a tela mostra para o Ikarus revisar.
  *  - 'importar': grava o que foi revisado nas categorias e nos produtos da loja escolhida.
  *
+ *  - 'juntar': junta produtos separados por tamanho ("Especial (4 fatias)", "(8 fatias)") num produto só, com
+ *           o grupo de variação. Fica o primeiro; os outros saem do cardápio.
  *  - 'chave_ver' / 'chave_salvar': a chave do Gemini colada pelo Ikarus no próprio Super Admin (fica em
  *           plataforma_segredos, nome 'gemini', que só a chave de serviço lê). Nunca volta para a tela.
  *
  * Chave: a do painel vale primeiro; sem ela, usa GEMINI_API_KEY da Vercel. Opcional GEMINI_MODELO.
  */
+import crypto from 'node:crypto';
 import { criarClientes } from './_asaas.js';
 
 const enc = encodeURIComponent;
@@ -22,9 +25,12 @@ Regras:
 - nome: como está no cardápio, com a primeira letra maiúscula. Sem o preço no nome.
 - descricao: ingredientes ou detalhes que aparecem junto do produto; vazio se não houver. Não invente.
 - preco: número em reais (ex.: 25.9). Se não der para ler com certeza, use null.
-- Produto com vários tamanhos ou versões com preços diferentes (P/M/G, 4/8/10 fatias, 300 ml/500 ml, simples/duplo,
-  numeração): crie um produto para cada um, com a medida no fim do nome EXATAMENTE como o cardápio escreve,
-  ex.: "Pizza Calabresa (8 fatias)", "Açaí (500 ml)", "Pizza Calabresa (G)". Não troque fatias por P/M/G nem o contrário.
+- Produto com vários tamanhos ou versões com preços diferentes (P/M/G, 4/8/10 fatias, 20/30/35 cm, 300 ml/500 ml,
+  simples/duplo, numeração): crie UM produto só, com a lista "tamanhos" (nome e preço de cada um, na ordem do cardápio)
+  e em "grupo" o nome da medida (Tamanho, Fatias, Volume, Numeração). Escreva o nome de cada tamanho EXATAMENTE como
+  o cardápio escreve ("8 fatias", "30 cm", "G", "500 ml"). Não troque fatias por P/M/G nem o contrário. Nesse caso,
+  "preco" é o menor preço da lista.
+- Produto de preço único: "tamanhos" vazio.
 - Se o cardápio não tiver categorias, agrupe por tipo (Lanches, Bebidas, Porções...).
 - Ignore telefone, endereço, horário, taxa de entrega e textos de propaganda.
 - Adicionais ou complementos vendidos à parte (ex.: "Adicional bacon R$ 4"): coloque numa categoria "Adicionais".`;
@@ -42,7 +48,11 @@ const ESQUEMA = {
                         type: 'ARRAY',
                         items: {
                             type: 'OBJECT',
-                            properties: { nome: { type: 'STRING' }, descricao: { type: 'STRING' }, preco: { type: 'NUMBER', nullable: true } },
+                            properties: {
+                                nome: { type: 'STRING' }, descricao: { type: 'STRING' }, preco: { type: 'NUMBER', nullable: true },
+                                grupo: { type: 'STRING', nullable: true },
+                                tamanhos: { type: 'ARRAY', items: { type: 'OBJECT', properties: { nome: { type: 'STRING' }, preco: { type: 'NUMBER', nullable: true } }, required: ['nome', 'preco'] } },
+                            },
                             required: ['nome', 'preco'],
                         },
                     },
@@ -61,6 +71,25 @@ const preco = (v) => {
     return Number.isFinite(n) && n >= 0 && n < 100000 ? Math.round(n * 100) / 100 : null;
 };
 
+/** Lista de tamanhos limpa: sem nome vazio nem repetido, no máximo 15. */
+function tamanhosDe(lista) {
+    const vistos = new Set();
+    const saida = [];
+    for (const t of Array.isArray(lista) ? lista : []) {
+        const nome = limpa(t && t.nome, 40);
+        const k = nome.toLowerCase();
+        if (!nome || vistos.has(k)) continue;
+        vistos.add(k);
+        saida.push({ nome, preco: preco(t.preco) });
+    }
+    return saida.slice(0, 15);
+}
+const menorPreco = (ts) => { const ps = ts.map(t => t.preco).filter(p => p !== null); return ps.length ? Math.min(...ps) : null; };
+const idCurto = () => crypto.randomUUID().replace(/-/g, '').slice(0, 8);
+/** Grupo de variação no formato do app (src/utils/variacoes.ts). */
+const grupoVariacao = (nome, tamanhos) => [{ id: idCurto(), nome: nome || 'Tamanho', modo: 'define', opcoes: tamanhos.map(t => ({ id: idCurto(), nome: t.nome, preco: t.preco, maxSabores: 1 })) }];
+const itemValido = (i) => (i.tamanhos && i.tamanhos.length >= 2 ? i.tamanhos.every(t => t.preco !== null && t.preco > 0) : i.preco !== null);
+
 /** Arruma o que veio da IA: tira vazios, junta categorias de mesmo nome, limita tamanhos. */
 export function normalizar(bruto) {
     const mapa = new Map();
@@ -71,7 +100,9 @@ export function normalizar(bruto) {
         for (const i of (c && Array.isArray(c.itens) ? c.itens : [])) {
             const n = limpa(i && i.nome, 120);
             if (!n) continue;
-            mapa.get(chave).itens.push({ nome: n, descricao: limpa(i.descricao, 500), preco: preco(i.preco) });
+            const tamanhos = tamanhosDe(i.tamanhos);
+            const p = tamanhos.length >= 2 ? menorPreco(tamanhos) : preco(i.preco);
+            mapa.get(chave).itens.push({ nome: n, descricao: limpa(i.descricao, 500), preco: p, grupo: tamanhos.length >= 2 ? (limpa(i.grupo, 40) || 'Tamanho') : null, tamanhos: tamanhos.length >= 2 ? tamanhos : [] });
         }
     }
     return [...mapa.values()].filter(c => c.itens.length > 0);
@@ -152,7 +183,7 @@ async function importar(corpo, { sup }) {
     const [loja] = await sup(`/rest/v1/stores?id=eq.${enc(storeId)}&select=id`);
     if (!loja) return { status: 404, corpo: { erro: 'Loja não encontrada.' } };
 
-    const categorias = normalizar({ categorias: corpo.categorias }).map(c => ({ ...c, itens: c.itens.filter(i => i.preco !== null) }))
+    const categorias = normalizar({ categorias: corpo.categorias }).map(c => ({ ...c, itens: c.itens.filter(itemValido) }))
         .filter(c => c.itens.length);
     const qtd = categorias.reduce((s, c) => s + c.itens.length, 0);
     if (!qtd) return { status: 400, corpo: { erro: 'Nada para importar (produto sem preço não entra).' } };
@@ -169,20 +200,67 @@ async function importar(corpo, { sup }) {
             id = nova.id; porNome.set(c.nome.toLowerCase(), id); criadas++;
         }
         for (const i of c.itens) {
-            linhas.push({ store_id: storeId, category_id: id, name: i.nome, description: i.descricao || '', price: i.preco, is_available: true, eligible_for_combo: false, is_combo: false, selected_addons: [] });
+            const comTamanho = i.tamanhos && i.tamanhos.length >= 2;
+            linhas.push({ store_id: storeId, category_id: id, name: i.nome, description: i.descricao || '', price: comTamanho ? menorPreco(i.tamanhos) : i.preco, is_available: true, eligible_for_combo: false, is_combo: false, selected_addons: [],
+                variacoes: comTamanho ? grupoVariacao(i.grupo, i.tamanhos) : null });
         }
     }
     await sup('/rest/v1/menu_items', { method: 'POST', headers: { Prefer: 'return=minimal' }, body: JSON.stringify(linhas) });
     return { status: 200, corpo: { ok: true, categorias_novas: criadas, produtos: linhas.length } };
 }
 
+/**
+ * Juntar produtos separados por tamanho num só. Cada grupo: { ids: [produto de cada opção, na ordem], nome (do
+ * produto final), grupo (Tamanho, Fatias...), opcoes: [{ nome, preco }] na mesma ordem dos ids }.
+ * Fica o PRIMEIRO id (com a foto e a descrição dele); os outros são apagados. Se o banco não deixar apagar algum
+ * (ligado a outra tabela), ele só sai do cardápio (indisponível).
+ */
+async function juntar(corpo, { sup }) {
+    const storeId = corpo.store_id;
+    if (typeof storeId !== 'string' || !/^[0-9a-f-]{36}$/i.test(storeId)) return { status: 400, corpo: { erro: 'Escolha a loja.' } };
+    const grupos = Array.isArray(corpo.grupos) ? corpo.grupos.slice(0, 100) : [];
+    if (!grupos.length) return { status: 400, corpo: { erro: 'Nada para juntar.' } };
+    const todosIds = grupos.flatMap(g => (Array.isArray(g.ids) ? g.ids : [])).map(Number);
+    if (todosIds.some(n => !Number.isInteger(n) || n <= 0) || new Set(todosIds).size !== todosIds.length) return { status: 400, corpo: { erro: 'Produtos repetidos ou inválidos.' } };
+    const produtos = await sup(`/rest/v1/menu_items?store_id=eq.${enc(storeId)}&id=in.(${todosIds.join(',')})&select=id,category_id,variacoes`);
+    const porId = new Map((produtos || []).map(p => [Number(p.id), p]));
+    // confere tudo antes de mexer em qualquer coisa
+    for (const g of grupos) {
+        const ids = g.ids.map(Number);
+        const opcoes = tamanhosDe(g.opcoes);
+        if (ids.length < 2 || opcoes.length !== ids.length) return { status: 400, corpo: { erro: 'Cada grupo precisa de 2 ou mais produtos, um por tamanho, com nomes diferentes.' } };
+        if (opcoes.some(o => o.preco === null || o.preco <= 0)) return { status: 400, corpo: { erro: `Falta preço em "${limpa(g.nome, 60)}".` } };
+        if (!limpa(g.nome, 120)) return { status: 400, corpo: { erro: 'Dê o nome do produto final.' } };
+        const ps = ids.map(id => porId.get(id));
+        if (ps.some(p => !p)) return { status: 400, corpo: { erro: 'Algum produto não é desta loja ou já foi apagado. Abra de novo.' } };
+        if (new Set(ps.map(p => p.category_id)).size !== 1) return { status: 400, corpo: { erro: `Os produtos de "${limpa(g.nome, 60)}" estão em categorias diferentes.` } };
+        if (ps.some(p => Array.isArray(p.variacoes) && p.variacoes.length)) return { status: 400, corpo: { erro: `Algum produto de "${limpa(g.nome, 60)}" já tem variação.` } };
+    }
+    let juntados = 0, apagados = 0, escondidos = 0;
+    for (const g of grupos) {
+        const ids = g.ids.map(Number);
+        const opcoes = tamanhosDe(g.opcoes);
+        await sup(`/rest/v1/menu_items?id=eq.${ids[0]}&store_id=eq.${enc(storeId)}`, {
+            method: 'PATCH', headers: { Prefer: 'return=minimal' },
+            body: JSON.stringify({ name: limpa(g.nome, 120), price: menorPreco(opcoes), variacoes: grupoVariacao(limpa(g.grupo, 40), opcoes), is_available: true }),
+        });
+        for (const id of ids.slice(1)) {
+            try { await sup(`/rest/v1/menu_items?id=eq.${id}&store_id=eq.${enc(storeId)}`, { method: 'DELETE', headers: { Prefer: 'return=minimal' } }); apagados++; }
+            catch { await sup(`/rest/v1/menu_items?id=eq.${id}&store_id=eq.${enc(storeId)}`, { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ is_available: false }) }); escondidos++; }
+        }
+        juntados++;
+    }
+    return { status: 200, corpo: { ok: true, juntados, apagados, escondidos } };
+}
+
 export async function tratar({ authorization, corpo, env, buscar }) {
     corpo = corpo || {};
-    if (!['ler', 'importar', 'chave_ver', 'chave_salvar'].includes(corpo.acao)) return { status: 400, corpo: { erro: 'acao invalida' } };
+    if (!['ler', 'importar', 'juntar', 'chave_ver', 'chave_salvar'].includes(corpo.acao)) return { status: 400, corpo: { erro: 'acao invalida' } };
     if (!(await admin({ authorization, env, buscar }))) return { status: 401, corpo: { erro: 'Só o administrador do Pede Aki. Entre de novo.' } };
     const ctx = { env, buscar, ...criarClientes(env, buscar) };
     if (corpo.acao === 'chave_ver') return chaveVer(ctx);
     if (corpo.acao === 'chave_salvar') return chaveSalvar(corpo, ctx);
+    if (corpo.acao === 'juntar') return juntar(corpo, ctx);
     return corpo.acao === 'ler' ? ler(corpo, ctx) : importar(corpo, ctx);
 }
 

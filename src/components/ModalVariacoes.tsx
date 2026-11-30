@@ -3,14 +3,15 @@
  * divide a pizza em sabores quando o tamanho deixa (cobra o mais caro), marca os adicionais (com preço do tamanho)
  * e manda ao carrinho UMA linha com o nome completo. Regras em src/utils/variacoes.ts.
  */
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { X, Check, Minus, Plus } from 'lucide-react';
 import type { Addon, CartItem, MenuItem } from '../types';
 import { faltaEscolher, grupoQueDefine, montarItem, opcoesAtivas, precoDoAdicional, precoNoTamanho, saboresDoTamanho } from '../utils/variacoes';
 
 const brl = (v: number) => `R$ ${(Number(v) || 0).toFixed(2).replace('.', ',')}`;
 
-export const ModalVariacoes: React.FC<{ item: MenuItem; todos: MenuItem[]; onAddToCart: (c: CartItem) => void; onClose: () => void }> = ({ item, todos, onAddToCart, onClose }) => {
+/** `adicionais`: lista pronta de quem chama (o Balcão resolve pela regra dele); sem ela, usa os adicionais do produto. */
+export const ModalVariacoes: React.FC<{ item: MenuItem; todos: MenuItem[]; onAddToCart: (c: CartItem) => void; onClose: () => void; adicionais?: Addon[] }> = ({ item, todos, onAddToCart, onClose, adicionais: adicionaisDados }) => {
     const gd = grupoQueDefine(item);
     const [escolhas, setEscolhas] = useState<Record<string, string>>(() => {
         // grupo com uma opção só já vem escolhido
@@ -23,12 +24,17 @@ export const ModalVariacoes: React.FC<{ item: MenuItem; todos: MenuItem[]; onAdd
     const [adicionais, setAdicionais] = useState<Addon[]>([]);
     const [quantidade, setQuantidade] = useState(1);
     const [obs, setObs] = useState('');
+    useEffect(() => {
+        const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
+        window.addEventListener('keydown', esc);
+        return () => window.removeEventListener('keydown', esc);
+    }, [onClose]);
 
     const opTam = gd ? gd.opcoes.find(o => o.id === escolhas[gd.id]) : undefined;
     const tamanho = opTam ? opTam.nome : null;
     const maxPartes = opTam ? Math.max(1, opTam.maxSabores || 1) : 1;
     const candidatos = useMemo(() => (tamanho && maxPartes > 1 ? saboresDoTamanho(item, todos, tamanho) : []), [item, todos, tamanho, maxPartes]);
-    const listaAdicionais = ((item.selectedAddons && item.selectedAddons.length) ? item.selectedAddons : (item.addons || [])).filter(a => a.isAvailable !== false);
+    const listaAdicionais = (adicionaisDados || ((item.selectedAddons && item.selectedAddons.length) ? item.selectedAddons : (item.addons || []))).filter(a => a.isAvailable !== false);
 
     const escolher = (gid: string, oid: string) => {
         setEscolhas(e => ({ ...e, [gid]: oid }));

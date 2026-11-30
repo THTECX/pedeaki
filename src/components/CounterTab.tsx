@@ -1,6 +1,8 @@
 import { useState, useMemo, useEffect, memo, useRef, useCallback } from 'react';
 import { Plus, Minus, Trash2, Search, X, Bike, ShoppingBag, LogOut, Percent, Scale, Grid, ChevronDown, Volume2, VolumeX, Check } from 'lucide-react';
 import type { Category, MenuItem, Addon, CartItem, OrderType, PaymentMethod, Settings, OrderStatus, Customer, Order, Promotion } from '../types';
+import { ModalVariacoes } from './ModalVariacoes';
+import { temVariacoes } from '../utils/variacoes';
 // comandaBackend: mesmas funções do supabaseService, mas com o modo offline ligado as comandas do
 // Balcão V2 moram no disco do PC (offline/armazemBalcao.ts). Ver DESIGN-BALCAO-OFFLINE.md.
 import { fetchAllOpenOrdersForTable, updateOrder, deleteOrder, fetchCustomerByPhone, upsertCustomer, searchCustomers, clearTablePayments } from '../services/comandaBackend';
@@ -688,7 +690,13 @@ export const CounterTab = memo(({ categories, menuItems, addons, settings, store
         return items;
     }, [normalizedMenuData, selectedCategoryId, debouncedSearchTerm, normalizedPromotions, mostrarPromocoes, balcaoV2, categories, categoriasVisiveis]);
 
+    // Produto com variação (tamanho, fatias, meio a meio): abre a janelinha de opções em vez de lançar direto.
+    // Vale para os três caminhos do Balcão (clique, código digitado e Enter), que todos passam por aqui ou pelo
+    // addToCartComSabor. Enquanto ela está aberta, modalAbertoRef silencia os atalhos.
+    const [variacaoDe, setVariacaoDe] = useState<MenuItem | null>(null);
+
     const addToCart = (item: MenuItem) => {
+        if (temVariacoes(item)) { setVariacaoDe(item); return; }
         setCart(prev => {
             const existing = prev.find(i => i.id === item.id && i.selectedAddons.length === 0 && !i.notes);
             if (existing) {
@@ -745,6 +753,7 @@ export const CounterTab = memo(({ categories, menuItems, addons, settings, store
      * açaí) ou os 2 passos de sabor+calda (esses continuam escolha única).
      * `null` = não precisa de popup nenhum (0 opções). */
     const montarSeletorInicial = (produto: MenuItem): typeof seletorSabor => {
+        if (temVariacoes(produto)) return null; // a janelinha de variação cuida dos adicionais
         const { temCalda, etapa1 } = montarEtapasDeSabor(produto);
         // V2 (06/10/2026, "digito 300 e ja cai na comanda"): sabores/adicionais OPCIONAIS nao abrem
         // popup -- o produto entra direto, no preco dele. So o fluxo com CALDA (Milk Shake, kit sorvete
@@ -770,6 +779,7 @@ export const CounterTab = memo(({ categories, menuItems, addons, settings, store
      * de sabor/calda (Enter) e também quando só existe 1 opção (lança sem
      * perguntar). Aceita 1 ou 2 addons (sabor + calda). */
     const addToCartComSabor = (item: MenuItem, ...sabores: (Addon | null | undefined)[]) => {
+        if (temVariacoes(item)) { setVariacaoDe(item); return; }
         const selectedAddons = sabores.filter((s): s is Addon => !!s);
         setCart(prev => [...prev, {
             ...item,
@@ -1086,7 +1096,7 @@ export const CounterTab = memo(({ categories, menuItems, addons, settings, store
     // render (não em useEffect) para nunca ficar um ciclo atrás do estado.
     const modalAbertoRef = useRef(false);
     modalAbertoRef.current = isTableModalOpen || isCustomItemModalOpen ||
-                             isScaleModalOpen || isCategoryModalOpen || isAddonModalOpen ||
+                             isScaleModalOpen || isCategoryModalOpen || isAddonModalOpen || !!variacaoDe ||
                              // CRÍTICO (achado 02/10/2026): CheckoutModal/SplitBillModal
                              // são renderizados pelo AdminPage, fora desta árvore -- sem
                              // isto, Enter dentro do checkout (pra confirmar pagamento)
@@ -4037,6 +4047,11 @@ export const CounterTab = memo(({ categories, menuItems, addons, settings, store
                 lança o sabor escolhido na comanda, ESC cancela sem lançar
                 nada. Pedido do Ikarus, 01/10/2026, véspera da demo: "tudo é
                 atalho, não vamos usar clique de hora nenhuma". */}
+            {variacaoDe && (
+                <ModalVariacoes item={variacaoDe} todos={menuItems} adicionais={opcoesDeSaborDoProduto(variacaoDe)}
+                    onAddToCart={linha => setCart(prev => [...prev, linha])}
+                    onClose={() => setVariacaoDe(null)} />
+            )}
             {seletorSabor && (() => {
                 // Separa opcional (R$0,00) de adicional (pago) dentro da MESMA
                 // lista -- pedido do Ikarus 02/10/2026: "tá misturado o que é
