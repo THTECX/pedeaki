@@ -12,7 +12,8 @@ interface CategoriaIA { nome: string; itens: ItemIA[] }
 interface TamanhoTela { nome: string; preco: string }
 interface ItemTela { nome: string; descricao: string; preco: string; marcado: boolean; jaExiste: boolean; grupo: string; tamanhos: TamanhoTela[] }
 interface CategoriaTela { nome: string; itens: ItemTela[] }
-interface Arquivo { nome: string; tipo: string; base64: string; tamanho: number }
+/** PDF pequeno vai em base64; PDF grande sobe antes no Storage e vai só o caminho. */
+interface Arquivo { nome: string; tipo: string; base64?: string; caminho?: string; tamanho: number }
 
 const campo = 'w-full rounded-lg border border-gray-600 bg-gray-700 p-2 text-white placeholder:text-gray-400 focus:ring-2 focus:ring-blue-500';
 const norm = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
@@ -84,21 +85,27 @@ export const CardapioIAJanela: React.FC<{ loja: { id: string; name: string }; on
             const novos: Arquivo[] = [];
             for (const f of Array.from(lista)) {
                 if (f.type === 'application/pdf') {
-                    if (f.size > 3 * 1024 * 1024) { setErro(`${f.name}: PDF maior que 3 MB. Mande as páginas como foto ou print.`); continue; }
-                    novos.push({ nome: f.name, tipo: f.type, base64: await lerBase64(f), tamanho: f.size });
+                    if (f.size > 50 * 1024 * 1024) { setErro(`${f.name}: PDF maior que 50 MB. Divida em partes ou mande as páginas como foto.`); continue; }
+                    if (f.size <= 3 * 1024 * 1024) { novos.push({ nome: f.name, tipo: f.type, base64: await lerBase64(f), tamanho: f.size }); continue; }
+                    // PDF grande: sobe direto no Storage (não passa pelo limite de 4,5 MB da Vercel)
+                    setOcupado(`Enviando ${f.name} (${(f.size / 1024 / 1024).toFixed(1)} MB)...`);
+                    const env = await chamar({ acao: 'pdf_enviar' });
+                    const { error } = await supabase.storage.from(env.balde).uploadToSignedUrl(env.caminho, env.token, f, { contentType: 'application/pdf' });
+                    if (error) { setErro(`${f.name}: não consegui enviar (${error.message}). Tente de novo.`); continue; }
+                    novos.push({ nome: f.name, tipo: f.type, caminho: env.caminho, tamanho: f.size });
                 } else if (f.type.startsWith('image/')) {
                     novos.push(await comprimirFoto(f));
                 } else setErro(`${f.name}: use foto ou PDF.`);
             }
             setArquivos(a => [...a, ...novos].slice(0, 8));
-        } catch { setErro('Não consegui abrir esse arquivo. Tente tirar a foto de novo.'); }
+        } catch (e) { setErro((e as Error).message || 'Não consegui abrir esse arquivo. Tente tirar a foto de novo.'); }
         setOcupado('');
     };
 
     const lerComIA = async () => {
         setErro(''); setOcupado('A IA está lendo o cardápio. Pode levar até 1 minuto...');
         try {
-            const j = await chamar({ acao: 'ler', arquivos: arquivos.map(a => ({ tipo: a.tipo, base64: a.base64 })), texto });
+            const j = await chamar({ acao: 'ler', arquivos: arquivos.map(a => (a.caminho ? { tipo: a.tipo, caminho: a.caminho } : { tipo: a.tipo, base64: a.base64 })), texto });
             setCats((j.categorias as CategoriaIA[]).map(c => ({
                 nome: c.nome,
                 itens: c.itens.map(i => {

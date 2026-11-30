@@ -6,6 +6,9 @@
  *
  *  - 'juntar': junta produtos separados por tamanho ("Especial (4 fatias)", "(8 fatias)") num produto só, com
  *           o grupo de variação. Fica o primeiro; os outros saem do cardápio.
+ *  - 'pdf_enviar': PDF grande (até 50 MB) não cabe no corpo da Vercel (~4,5 MB). A tela pede aqui um endereço de
+ *           envio assinado e sobe o PDF direto no Storage do Supabase (balde privado 'cardapio-ia'); o 'ler' busca
+ *           de lá, manda para a API de arquivos do Gemini e apaga o PDF do Storage no fim.
  *  - 'chave_ver' / 'chave_salvar': a chave do Gemini colada pelo Ikarus no próprio Super Admin (fica em
  *           plataforma_segredos, nome 'gemini', que só a chave de serviço lê). Nunca volta para a tela.
  *
@@ -18,6 +21,9 @@ const enc = encodeURIComponent;
 const MODELOS_PADRAO = ['gemini-2.5-flash', 'gemini-flash-latest'];
 const TIPOS = ['image/jpeg', 'image/png', 'image/webp', 'application/pdf'];
 const LIMITE_BYTES = 4 * 1024 * 1024; // corpo da Vercel aceita ~4,5 MB
+const BALDE = 'cardapio-ia';
+const PDF_MAX = 50 * 1024 * 1024; // máximo do Supabase grátis por arquivo
+const CAMINHO_PDF = /^[0-9a-f]{32}\.pdf$/;
 
 const INSTRUCAO = `Você recebe o cardápio de um restaurante ou lanchonete brasileiro (foto, PDF ou texto).
 Extraia TODOS os produtos à venda, agrupados nas categorias do próprio cardápio.
@@ -135,6 +141,64 @@ async function chaveSalvar(corpo, { buscar, sup }) {
     return { status: 200, corpo: { ok: true } };
 }
 
+/** Endereço assinado para a tela subir o PDF direto no Storage. Cria o balde privado na primeira vez. */
+async function pdfEnviar({ env, buscar }) {
+    const base = env.SUPABASE_URL || env.VITE_SUPABASE_URL;
+    const k = env.SUPABASE_SERVICE_ROLE_KEY;
+    const h = { apikey: k, Authorization: `Bearer ${k}`, 'Content-Type': 'application/json' };
+    const caminho = `${crypto.randomUUID().replace(/-/g, '')}.pdf`;
+    const assinar = () => buscar(`${base}/storage/v1/object/upload/sign/${BALDE}/${caminho}`, { method: 'POST', headers: h, body: '{}' });
+    let r = await assinar();
+    if (!r.ok) {
+        // balde ainda não existe: cria (privado, só PDF, até 50 MB) e tenta de novo
+        await buscar(`${base}/storage/v1/bucket`, { method: 'POST', headers: h, body: JSON.stringify({ id: BALDE, name: BALDE, public: false, file_size_limit: PDF_MAX, allowed_mime_types: ['application/pdf'] }) });
+        r = await assinar();
+    }
+    const j = await r.json().catch(() => ({}));
+    const token = j.url && new URL(j.url, 'http://x').searchParams.get('token');
+    if (!r.ok || !token) return { status: 502, corpo: { erro: 'Não consegui preparar o envio do PDF. Tente de novo.' } };
+    return { status: 200, corpo: { balde: BALDE, caminho, token } };
+}
+
+/**
+ * Busca o PDF que a tela subiu no Storage, manda para a API de arquivos do Gemini e devolve a parte do pedido.
+ * O PDF sai do Storage logo depois (o Gemini apaga o dele sozinho em 48 h).
+ */
+async function pdfDoStorage(caminho, chave, { env, buscar }) {
+    const base = env.SUPABASE_URL || env.VITE_SUPABASE_URL;
+    const k = env.SUPABASE_SERVICE_ROLE_KEY;
+    const h = { apikey: k, Authorization: `Bearer ${k}` };
+    const url = `${base}/storage/v1/object/${BALDE}/${caminho}`;
+    try {
+        const r = await buscar(url, { headers: h });
+        if (!r.ok) throw new Error('O PDF não chegou. Escolha o arquivo de novo.');
+        const bytes = Buffer.from(await r.arrayBuffer());
+        if (!bytes.length || bytes.length > PDF_MAX) throw new Error('PDF maior que 50 MB.');
+        // envio em duas etapas da API de arquivos do Gemini
+        const ini = await buscar('https://generativelanguage.googleapis.com/upload/v1beta/files', {
+            method: 'POST',
+            headers: { 'x-goog-api-key': chave, 'X-Goog-Upload-Protocol': 'resumable', 'X-Goog-Upload-Command': 'start', 'X-Goog-Upload-Header-Content-Length': String(bytes.length), 'X-Goog-Upload-Header-Content-Type': 'application/pdf', 'Content-Type': 'application/json' },
+            body: JSON.stringify({ file: { display_name: 'cardapio.pdf' } }),
+        });
+        const destino = ini.headers.get('x-goog-upload-url');
+        if (!ini.ok || !destino) throw new Error(ini.status === 429 ? 'O limite grátis do Gemini foi atingido. Espere 1 minuto e tente de novo.' : `O Gemini não aceitou o PDF (${ini.status}).`);
+        const up = await buscar(destino, { method: 'POST', headers: { 'Content-Length': String(bytes.length), 'X-Goog-Upload-Offset': '0', 'X-Goog-Upload-Command': 'upload, finalize' }, body: bytes });
+        const j = await up.json().catch(() => ({}));
+        let arq = j.file;
+        if (!up.ok || !arq || !arq.uri) throw new Error(`O Gemini não aceitou o PDF (${up.status}).`);
+        // PDF grande pode ficar alguns segundos "processando"
+        for (let t = 0; arq.state === 'PROCESSING' && t < 15; t++) {
+            await new Promise(ok => setTimeout(ok, 2000));
+            const g = await buscar(`https://generativelanguage.googleapis.com/v1beta/${arq.name}`, { headers: { 'x-goog-api-key': chave } });
+            arq = (await g.json().catch(() => null)) || arq;
+        }
+        if (arq.state === 'FAILED') throw new Error('O Gemini não conseguiu abrir esse PDF. Tente exportar de novo ou mande fotos.');
+        return { file_data: { mime_type: 'application/pdf', file_uri: arq.uri } };
+    } finally {
+        await buscar(url, { method: 'DELETE', headers: h }).catch(() => {});
+    }
+}
+
 async function ler(corpo, { env, buscar, sup }) {
     const chave = (await chaveDoPainel(sup)) || env.GEMINI_API_KEY;
     if (!chave) return { status: 500, corpo: { erro: 'Falta a chave do Gemini. Cole a chave aqui no Super Admin.' } };
@@ -145,11 +209,17 @@ async function ler(corpo, { env, buscar, sup }) {
     let total = 0;
     const partes = [{ text: INSTRUCAO }];
     for (const a of arquivos) {
+        if (a && a.tipo === 'application/pdf' && typeof a.caminho === 'string') {
+            if (!CAMINHO_PDF.test(a.caminho)) return { status: 400, corpo: { erro: 'Arquivo não aceito.' } };
+            try { partes.push(await pdfDoStorage(a.caminho, chave, { env, buscar })); }
+            catch (e) { return { status: 400, corpo: { erro: e.message } }; }
+            continue;
+        }
         if (!a || !TIPOS.includes(a.tipo) || typeof a.base64 !== 'string') return { status: 400, corpo: { erro: 'Arquivo não aceito. Use foto (JPG, PNG) ou PDF.' } };
         total += a.base64.length * 0.75;
         partes.push({ inline_data: { mime_type: a.tipo, data: a.base64 } });
     }
-    if (total > LIMITE_BYTES) return { status: 400, corpo: { erro: 'Arquivos grandes demais. Mande menos páginas por vez (ou PDF menor que 3 MB).' } };
+    if (total > LIMITE_BYTES) return { status: 400, corpo: { erro: 'Arquivos grandes demais. Mande menos fotos por vez.' } };
     if (texto) partes.push({ text: `Cardápio em texto:\n${texto}` });
 
     const pedido = { contents: [{ role: 'user', parts: partes }], generationConfig: { temperature: 0.1, responseMimeType: 'application/json', responseSchema: ESQUEMA } };
@@ -255,12 +325,13 @@ async function juntar(corpo, { sup }) {
 
 export async function tratar({ authorization, corpo, env, buscar }) {
     corpo = corpo || {};
-    if (!['ler', 'importar', 'juntar', 'chave_ver', 'chave_salvar'].includes(corpo.acao)) return { status: 400, corpo: { erro: 'acao invalida' } };
+    if (!['ler', 'importar', 'juntar', 'pdf_enviar', 'chave_ver', 'chave_salvar'].includes(corpo.acao)) return { status: 400, corpo: { erro: 'acao invalida' } };
     if (!(await admin({ authorization, env, buscar }))) return { status: 401, corpo: { erro: 'Só o administrador do Pede Aki. Entre de novo.' } };
     const ctx = { env, buscar, ...criarClientes(env, buscar) };
     if (corpo.acao === 'chave_ver') return chaveVer(ctx);
     if (corpo.acao === 'chave_salvar') return chaveSalvar(corpo, ctx);
     if (corpo.acao === 'juntar') return juntar(corpo, ctx);
+    if (corpo.acao === 'pdf_enviar') return pdfEnviar(ctx);
     return corpo.acao === 'ler' ? ler(corpo, ctx) : importar(corpo, ctx);
 }
 
