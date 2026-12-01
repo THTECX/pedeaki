@@ -10,6 +10,8 @@ import { dadosVitrine } from './stub-vitrine';
 let ok = 0, falha = 0;
 const conf = (c: boolean, m: string) => { if (c) ok++; else { falha++; console.log('FALHOU', m); } };
 const dormir = (ms: number) => new Promise(r => setTimeout(r, ms));
+// espera em pedaços: dentro de um act() só, o React segura os estados até o fim e os relógios da tela atrasam
+const esperar = async (ms: number) => { for (let t = 0; t < ms; t += 100) await act(async () => { await dormir(100); }); };
 const amanha = new Date(Date.now() + 86400000).toISOString();
 
 dadosVitrine.lojas = [
@@ -71,10 +73,31 @@ dadosVitrine.produtos = [
     const pedir2 = [...raiz.querySelectorAll('h4')].map(h => h.textContent)[0];
     conf(!!pedir1 && !!pedir2 && pedir1 !== pedir2, `vitrine trocou de produto: ${pedir1} -> ${pedir2}`);
 
+    // formato 2 quadros: dois lados com lojas diferentes, o direito troca 2 s depois do esquerdo
+    dadosVitrine.config = { ...dadosVitrine.config, inicio_formato: 'dois' };
+    localStorage.clear();
+    r.unmount();
+    const rd = createRoot(raiz);
+    await act(async () => { rd.render(<MemoryRouter><VitrinePage /></MemoryRouter>); });
+    await act(async () => { await dormir(300); });
+    const lados = () => [...raiz.querySelectorAll('a.aspect-square')] as HTMLAnchorElement[];
+    conf(lados().length === 2, '2 quadros: ' + lados().length);
+    const lojasDosLados = lados().map(a => a.getAttribute('href'));
+    conf(lojasDosLados[0] !== lojasDosLados[1], 'lojas diferentes nos 2 lados: ' + lojasDosLados.join(' '));
+    const nome = (a: HTMLAnchorElement) => a.getAttribute('aria-label');
+    const antes = lados().map(nome);
+    await esperar(4200);
+    const meio = lados().map(nome);
+    conf(meio[0] !== antes[0] && meio[1] === antes[1], `esquerdo trocou primeiro: ${antes} -> ${meio}`);
+    await esperar(2200);
+    const depois = lados().map(nome);
+    conf(depois[1] !== antes[1], `direito trocou depois: ${meio} -> ${depois}`);
+    conf(!raiz.querySelector('button[aria-label="Próximo produto"]'), 'sem a faixa larga no formato 2 quadros');
+    rd.unmount();
+
     // versão A continua igual
     dadosVitrine.config = { ...dadosVitrine.config, inicio_versao: 'A' };
     localStorage.clear();
-    r.unmount();
     const r2 = createRoot(raiz);
     await act(async () => { r2.render(<MemoryRouter><VitrinePage /></MemoryRouter>); });
     await act(async () => { await dormir(300); });

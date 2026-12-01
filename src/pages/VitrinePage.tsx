@@ -188,8 +188,8 @@ const VitrinePage: React.FC = () => {
                 const marcada = grupo === nome;
                 if (qtd === 0) return (
                     <div key={nome} style={{ ...corte(8), borderColor: `${cor}73` }}
-                        className="bg-[#2A2430] py-2 px-0.5 border flex flex-col items-center gap-1">
-                        <Icone size={18} style={{ color: cor }} />
+                        className={`bg-[#2A2430] ${B ? 'py-1 gap-0.5' : 'py-2 gap-1'} px-0.5 border flex flex-col items-center`}>
+                        <Icone size={B ? 15 : 18} style={{ color: cor }} />
                         <span style={{ fontFamily: 'Anton, sans-serif' }} className="text-[10px] tracking-normal uppercase leading-none">{nome}</span>
                         <span className="text-[7px] font-bold uppercase tracking-wide text-[#C9C1D1]">Em breve</span>
                     </div>
@@ -200,8 +200,8 @@ const VitrinePage: React.FC = () => {
                     <button key={nome} onClick={() => { setGrupo(marcada ? null : nome); setTexto(''); irParaLojas(); }}
                         aria-pressed={marcada}
                         style={{ ...corte(8), borderColor: cor, ...(marcada ? { backgroundColor: cor, boxShadow: `0 0 14px -2px ${cor}` } : {}) }}
-                        className={`py-2 px-0.5 border-2 flex flex-col items-center gap-1 active:scale-[0.97] ${marcada ? 'text-black' : `bg-[#1A171F] text-[#F7EFE4] ${apagada}`}`}>
-                        <Icone size={18} style={marcada ? undefined : { color: cor }} />
+                        className={`${B ? 'py-1 gap-0.5' : 'py-2 gap-1'} px-0.5 border-2 flex flex-col items-center active:scale-[0.97] ${marcada ? 'text-black' : `bg-[#1A171F] text-[#F7EFE4] ${apagada}`}`}>
+                        <Icone size={B ? 15 : 18} style={marcada ? undefined : { color: cor }} />
                         <span style={{ fontFamily: 'Anton, sans-serif' }} className="text-[10px] tracking-normal uppercase leading-none">{nome}</span>
                         <span className={`text-[7px] font-bold uppercase tracking-wide ${marcada ? 'text-black' : ''}`} style={marcada ? undefined : { color: cor }}>{qtd} {qtd === 1 ? 'loja' : 'lojas'}</span>
                     </button>
@@ -236,18 +236,18 @@ const VitrinePage: React.FC = () => {
     // Cartão compacto da versão B: uma linha com logo, nome, categoria e horário.
     const cartaoB = (l: LojaShopping, st: ReturnType<typeof statusDaLoja>, info: InfoLojaShopping | undefined, destaque: boolean) => (
         <Link key={l.id} to={`/${l.slug}`} style={{ ...corte(10), ...(destaque ? { boxShadow: 'inset 0 0 0 2px #FF6A1A' } : {}) }}
-            className="bg-[#F7EFE4] text-[#15121A] py-2 pl-2 pr-2.5 flex items-center gap-2.5 active:scale-[0.99]">
-            <div style={corte(7)} className="w-12 h-12 shrink-0 overflow-hidden bg-black"><Imagem loja={l} /></div>
+            className="bg-[#F7EFE4] text-[#15121A] py-1.5 pl-1.5 pr-2 flex items-center gap-2.5 active:scale-[0.99]">
+            <div style={corte(6)} className="w-10 h-10 shrink-0 overflow-hidden bg-black"><Imagem loja={l} /></div>
             <div className="min-w-0 flex-1">
-                <h3 style={{ fontFamily: 'Anton, sans-serif' }} className="text-[16px] tracking-wide uppercase leading-none truncate">
+                <h3 style={{ fontFamily: 'Anton, sans-serif' }} className="text-[15px] tracking-wide uppercase leading-none truncate">
                     {l.name}
                     {destaque && <span style={{ ...corte(3), fontFamily: '"Space Grotesk", sans-serif' }} className="ml-1.5 align-[2px] px-1.5 py-0.5 bg-[#FF6A1A] text-black text-[8.5px] font-bold tracking-wider">DESTAQUE</span>}
                 </h3>
-                <p className="text-[11px] text-[#55565B] mt-1 truncate">
+                <p className="text-[10.5px] text-[#55565B] mt-[3px] truncate">
                     {[l.categoria, st.detalhe || (st.aberta === true ? 'aberto agora' : ''), (info?.tempo_tipico_min ?? 0) > 0 ? `cerca de ${info!.tempo_tipico_min} min` : ''].filter(Boolean).join(' • ')}
                 </p>
             </div>
-            <span style={corte(7)} className="shrink-0 w-[30px] h-[30px] bg-[#FF6A1A] text-black flex items-center justify-center" aria-hidden="true"><ArrowRight size={16} /></span>
+            <span style={corte(6)} className="shrink-0 w-[26px] h-[26px] bg-[#FF6A1A] text-black flex items-center justify-center" aria-hidden="true"><ArrowRight size={14} /></span>
         </Link>
     );
 
@@ -282,7 +282,7 @@ const VitrinePage: React.FC = () => {
                     {/* Busca embaixo das categorias; fica presa no topo ao rolar */}
                     <div className="sticky top-0 z-40 bg-[#110E15]/95 backdrop-blur-md px-4 py-1.5 -my-1.5">{campoBusca}</div>
 
-                    {cfg.vitrine && !termo && <VitrineProdutos itens={vitrine} lojas={lojasPorId} movimento={cfg.movimento} />}
+                    {cfg.vitrine && !termo && <VitrineProdutos itens={vitrine} lojas={lojasPorId} movimento={cfg.movimento} formato={cfg.formato} />}
 
                     {/* Só as lojas abertas; quem tem impulso fica em cima */}
                     <section ref={lista} className="flex flex-col gap-2.5 scroll-mt-16">
@@ -292,7 +292,7 @@ const VitrinePage: React.FC = () => {
                             </h2>
                             {grupo && !termo && <button onClick={() => setGrupo(null)} className="absolute right-4 text-[10px] font-bold uppercase tracking-wider text-[#FF6A1A]">ver todas</button>}
                         </div>
-                        <div className="flex flex-col gap-2 px-4">
+                        <div className="flex flex-col gap-1.5 px-4">
                             {lojas === null && <p className="text-[13px] text-[#CFC7D6] text-center">Carregando as lojas da cidade...</p>}
                             {lojas !== null && abertasB.length === 0 && (
                                 <p className="text-[13px] text-[#CFC7D6] text-center">

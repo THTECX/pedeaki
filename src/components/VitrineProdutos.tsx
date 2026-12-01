@@ -14,7 +14,22 @@ const corte = (px: number): React.CSSProperties => ({
 });
 const reais = (n: number) => `R$ ${n.toFixed(2).replace('.', ',')}`;
 
-export const VitrineProdutos: React.FC<{ itens: ProdutoVitrine[]; lojas: Record<string, LojaShopping>; movimento: boolean }> = ({ itens, lojas, movimento }) => {
+type Props = { itens: ProdutoVitrine[]; lojas: Record<string, LojaShopping>; movimento: boolean };
+
+const Cabecalho = () => (
+    <div className="flex items-baseline justify-between px-4">
+        <span className="text-[10px] font-bold uppercase tracking-[.14em] text-[#CFC7D6]">Agora nas lojas da cidade</span>
+        <span className="text-[10px] font-bold uppercase tracking-[.1em] text-[#FF6A1A] flex items-center gap-1.5">
+            <span className="w-1.5 h-1.5 rounded-full bg-[#3BD16F] shadow-[0_0_6px_#3BD16F]" />ao vivo
+        </span>
+    </div>
+);
+
+/** Formato escolhido no Super Admin: 'faixa' (um quadro largo) ou 'dois' (dois quadros quadrados lado a lado). */
+export const VitrineProdutos: React.FC<Props & { formato: 'faixa' | 'dois' }> = ({ formato, ...p }) =>
+    formato === 'dois' && p.itens.length >= 2 ? <VitrineDupla {...p} /> : <VitrineFaixa {...p} />;
+
+const VitrineFaixa: React.FC<Props> = ({ itens, lojas, movimento }) => {
     const [atual, setAtual] = useState(0);
     const [pausado, setPausado] = useState(false);
     const [falhas, setFalhas] = useState<Set<string>>(new Set());
@@ -41,12 +56,7 @@ export const VitrineProdutos: React.FC<{ itens: ProdutoVitrine[]; lojas: Record<
 
     return (
         <section className="flex flex-col gap-2">
-            <div className="flex items-baseline justify-between px-4">
-                <span className="text-[10px] font-bold uppercase tracking-[.14em] text-[#CFC7D6]">Agora nas lojas da cidade</span>
-                <span className="text-[10px] font-bold uppercase tracking-[.1em] text-[#FF6A1A] flex items-center gap-1.5">
-                    <span className="w-1.5 h-1.5 rounded-full bg-[#3BD16F] shadow-[0_0_6px_#3BD16F]" />ao vivo
-                </span>
-            </div>
+            <Cabecalho />
             <div
                 style={corte(14)}
                 className="relative mx-4 h-[140px] bg-black overflow-hidden select-none touch-pan-y"
@@ -105,7 +115,102 @@ export const VitrineProdutos: React.FC<{ itens: ProdutoVitrine[]; lojas: Record<
                     )}
                 </div>
             </div>
-            <style>{`@keyframes vitrine-zoom{from{transform:scale(1.03)}to{transform:scale(1.18) translate(-3%,-2%)}}@keyframes vitrine-barra{from{width:0}to{width:100%}}`}</style>
+            <Animacoes />
         </section>
+    );
+};
+
+const Animacoes = () => <style>{`@keyframes vitrine-zoom{from{transform:scale(1.03)}to{transform:scale(1.18) translate(-3%,-2%)}}@keyframes vitrine-barra{from{width:0}to{width:100%}}`}</style>;
+
+/**
+ * Dois quadros quadrados lado a lado. Cada lado tem a sua fila (produtos alternados da sequência, que já vem
+ * uma loja por vez, então os dois lados mostram lojas diferentes). O lado esquerdo troca, 2 s depois o direito.
+ * Tocar no quadro abre a loja; arrastar passa aquele lado; segurar pausa os dois.
+ */
+const VitrineDupla: React.FC<Props> = ({ itens, lojas, movimento }) => {
+    const [falhas, setFalhas] = useState<Set<string>>(new Set());
+    const [pausado, setPausado] = useState(false);
+    const lista = itens.filter(p => !falhas.has(String(p.id)));
+    // Os dois lados andam na mesma sequência de 2 em 2: o esquerdo nas posições 0, 2, 4..., o direito em 1, 3, 5...
+    // Como a sequência já vem uma loja por vez, os lados mostram lojas diferentes; com total ímpar eles se alternam
+    // sem nunca mostrar o mesmo produto. Com só 2 produtos, cada lado fica parado no seu.
+    const passo = lista.length === 2 ? 0 : 2;
+    const falhou = useCallback((id: string | number) => setFalhas(f => new Set(f).add(String(id))), []);
+    if (lista.length < 2) return <VitrineFaixa itens={lista} lojas={lojas} movimento={movimento} />;
+    return (
+        <section className="flex flex-col gap-2">
+            <Cabecalho />
+            <div className="grid grid-cols-2 gap-2 px-4"
+                onPointerDown={() => setPausado(true)} onPointerUp={() => setPausado(false)} onPointerLeave={() => setPausado(false)} onPointerCancel={() => setPausado(false)}>
+                {[0, 1].map(i => <QuadroLado key={i} itens={lista} inicio={i} passo={passo} lojas={lojas} movimento={movimento} atraso={i * (DURACAO / 2)} pausado={pausado} onFalha={falhou} />)}
+            </div>
+            <Animacoes />
+        </section>
+    );
+};
+
+const QuadroLado: React.FC<Props & { inicio: number; passo: number; atraso: number; pausado: boolean; onFalha: (id: string | number) => void }> = ({ itens, inicio, passo, lojas, movimento, atraso, pausado, onFalha }) => {
+    const [atual, setAtual] = useState(inicio);
+    const [comecou, setComecou] = useState(atraso === 0);
+    const total = itens.length;
+    const toqueX = useRef<number | null>(null);
+    const arrastou = useRef(false);
+    const semMovimento = typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    const ir = useCallback((i: number) => setAtual(total ? (i + total) % total : 0), [total]);
+    useEffect(() => { if (atual >= total && total) setAtual(0); }, [atual, total]);
+    // o lado direito espera meio ciclo antes de começar a trocar
+    useEffect(() => { if (comecou) return; const t = setTimeout(() => setComecou(true), atraso); return () => clearTimeout(t); }, [comecou, atraso]);
+    const resto = useRef(DURACAO);
+    useEffect(() => { resto.current = DURACAO; }, [atual]);
+    useEffect(() => {
+        if (!comecou || pausado || !passo) return;
+        const ini = performance.now();
+        const t = setTimeout(() => ir(atual + passo), resto.current);
+        return () => { clearTimeout(t); resto.current = Math.max(200, resto.current - (performance.now() - ini)); };
+    }, [atual, pausado, passo, ir, comecou]);
+    if (!total) return null;
+    const p = itens[Math.min(atual, total - 1)];
+    const loja = lojas[p.store_id];
+    const rodando = comecou && !pausado;
+    return (
+        <Link to={loja ? `/${loja.slug}` : '#'} style={corte(12)} aria-label={`${p.name}${loja ? ` na ${loja.name}` : ''}`}
+            className="relative block aspect-square bg-black overflow-hidden select-none touch-pan-y"
+            onClick={e => { if (arrastou.current) { e.preventDefault(); arrastou.current = false; } }}
+            onTouchStart={e => { toqueX.current = e.touches[0].clientX; arrastou.current = false; }}
+            onTouchEnd={e => {
+                if (toqueX.current === null) return;
+                const dx = e.changedTouches[0].clientX - toqueX.current; toqueX.current = null;
+                if (Math.abs(dx) > 30 && passo) { arrastou.current = true; ir(atual + (dx < 0 ? passo : -passo)); }
+            }}>
+            {itens.map((q, i) => (
+                <img key={q.id} src={q.image} alt="" loading={i < 2 ? 'eager' : 'lazy'} decoding="async" onError={() => onFalha(q.id)}
+                    className={`absolute inset-0 w-full h-full object-cover transition-opacity duration-500 ${i === atual ? 'opacity-100' : 'opacity-0'}`}
+                    style={i === atual && movimento && !semMovimento ? { animation: `vitrine-zoom ${DURACAO}ms ease-out forwards`, animationPlayState: rodando ? 'running' : 'paused' } : undefined} />
+            ))}
+            <div className="absolute inset-0 bg-[linear-gradient(180deg,rgba(0,0,0,.5)_0%,rgba(0,0,0,0)_28%,rgba(0,0,0,0)_45%,rgba(0,0,0,.9)_100%)]" />
+            {passo > 0 && (
+                <i className="absolute top-1.5 left-2 right-2 h-[2px] bg-white/30 overflow-hidden z-10">
+                    <b key={`${atual}-${comecou}`} className="block h-full bg-[#FF6A1A]"
+                        style={comecou ? { width: '100%', animation: `vitrine-barra ${DURACAO}ms linear`, animationPlayState: rodando ? 'running' : 'paused' } : { width: 0 }} />
+                </i>
+            )}
+            {loja && (
+                <span className="absolute top-3.5 left-2 right-2 z-10 flex items-center gap-1.5 text-[#F7EFE4]">
+                    <span style={corte(5)} className="w-[22px] h-[22px] shrink-0 overflow-hidden bg-black flex items-center justify-center text-[11px] font-black">
+                        {loja.logo_url ? <img src={loja.logo_url} alt="" className="w-full h-full object-cover" /> : loja.name.charAt(0).toUpperCase()}
+                    </span>
+                    <b className="text-[10.5px] leading-tight truncate">{loja.name}</b>
+                </span>
+            )}
+            <span className="absolute left-2 right-2 bottom-2 z-10 text-[#F7EFE4]">
+                <span style={{ fontFamily: 'Anton, sans-serif' }} className="block text-[14px] tracking-wide uppercase leading-[1.05] line-clamp-2">{p.name}</span>
+                <span className="mt-1 flex items-center justify-between gap-1">
+                    <span style={{ fontFamily: 'Anton, sans-serif', textShadow: '0 0 10px rgba(255,106,26,.5)' }} className="text-[13px] text-[#FF6A1A] leading-none truncate">
+                        {p.aPartirDe && <span className="text-[9px] mr-0.5">a partir de</span>}{reais(p.preco)}
+                    </span>
+                    <span style={corte(5)} className="shrink-0 w-[22px] h-[22px] bg-[#FF6A1A] text-black flex items-center justify-center"><ArrowRight size={13} /></span>
+                </span>
+            </span>
+        </Link>
     );
 };

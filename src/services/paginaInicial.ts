@@ -6,8 +6,8 @@ import type { MenuItem } from '../types';
  * Versão da página inicial (SQL 26), escolhida no Super Admin > Shopping.
  * Sem o SQL (colunas ainda não existem) ou sem rede, vale a versão A: a de sempre.
  */
-export interface InicioConfig { versao: 'A' | 'B'; vitrine: boolean; movimento: boolean; impulso: boolean; vagas: number }
-export const INICIO_PADRAO: InicioConfig = { versao: 'A', vitrine: true, movimento: true, impulso: true, vagas: 3 };
+export interface InicioConfig { versao: 'A' | 'B'; vitrine: boolean; movimento: boolean; impulso: boolean; vagas: number; formato: 'faixa' | 'dois' }
+export const INICIO_PADRAO: InicioConfig = { versao: 'A', vitrine: true, movimento: true, impulso: true, vagas: 3, formato: 'faixa' };
 
 const CHAVE = 'pedeaki_inicio_config';
 /** Última config vista, guardada no aparelho: a página abre já na versão certa, sem piscar a A antes da B. */
@@ -17,13 +17,17 @@ export const inicioGuardado = (): InicioConfig => {
 };
 
 export const fetchInicioConfig = async (): Promise<InicioConfig> => {
-    const { data, error } = await supabase.from('plataforma_marca')
-        .select('inicio_versao,inicio_vitrine,inicio_movimento,inicio_impulso,inicio_vagas').eq('id', 1).maybeSingle();
+    const colunas = 'inicio_versao,inicio_vitrine,inicio_movimento,inicio_impulso,inicio_vagas';
+    const ler = async (c: string): Promise<{ data: any; error: unknown }> => supabase.from('plataforma_marca').select(c).eq('id', 1).maybeSingle();
+    let { data, error } = await ler(`${colunas},inicio_formato`);
+    // SQL 27 ainda não rodou: lê sem o formato (fica a faixa larga) em vez de cair para a versão A
+    if (error) ({ data, error } = await ler(colunas));
     if (error || !data) return INICIO_PADRAO;
     const c: InicioConfig = {
         versao: data.inicio_versao === 'B' ? 'B' : 'A',
         vitrine: data.inicio_vitrine !== false, movimento: data.inicio_movimento !== false,
         impulso: data.inicio_impulso !== false, vagas: Number.isInteger(data.inicio_vagas) ? data.inicio_vagas : 3,
+        formato: data.inicio_formato === 'dois' ? 'dois' : 'faixa',
     };
     try { localStorage.setItem(CHAVE, JSON.stringify(c)); } catch { /* tudo bem */ }
     return c;
@@ -31,9 +35,9 @@ export const fetchInicioConfig = async (): Promise<InicioConfig> => {
 
 export const salvarInicioConfig = async (c: InicioConfig) => {
     const { error } = await supabase.from('plataforma_marca').update({
-        inicio_versao: c.versao, inicio_vitrine: c.vitrine, inicio_movimento: c.movimento, inicio_impulso: c.impulso, inicio_vagas: c.vagas,
+        inicio_versao: c.versao, inicio_vitrine: c.vitrine, inicio_movimento: c.movimento, inicio_impulso: c.impulso, inicio_vagas: c.vagas, inicio_formato: c.formato,
     }).eq('id', 1);
-    if (error) throw new Error(/column|coluna/i.test(error.message) ? 'Rode o SQL 26 antes (colunas da página inicial).' : error.message);
+    if (error) throw new Error(/inicio_formato/i.test(error.message) ? 'Rode o SQL 27 antes (formato da vitrine).' : /column|coluna/i.test(error.message) ? 'Rode o SQL 26 antes (colunas da página inicial).' : error.message);
 };
 
 /** Produto da vitrine: só com foto, disponível e que o cliente pode pedir pelo app. */

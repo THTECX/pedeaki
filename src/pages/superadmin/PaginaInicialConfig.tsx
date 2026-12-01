@@ -49,6 +49,20 @@ export const PaginaInicialConfig: React.FC = () => {
             </div>
             <div className="space-y-2">
                 {chave('vitrine', 'Vitrine de produtos', 'Produtos com foto das lojas abertas, uma loja de cada vez, troca a cada 4 segundos.')}
+                <div className={`rounded-lg bg-gray-900/60 p-3 ${cfg.versao === 'A' || !cfg.vitrine ? 'opacity-40' : ''}`}>
+                    <b className="block text-sm text-white">Formato da vitrine</b>
+                    <div className="mt-2 grid gap-2 sm:grid-cols-2">
+                        {([['faixa', '1 faixa larga', 'Um produto por vez, largo. Foto quadrada sai bem cortada.'], ['dois', '2 quadros', 'Dois produtos lado a lado, quadrados, trocando um de cada vez. A foto entra quase inteira.']] as const).map(([v, t, d]) => (
+                            <label key={v} className={`cursor-pointer rounded-lg border-2 p-2.5 ${cfg.formato === v ? 'border-orange-500 bg-orange-500/10' : 'border-gray-700'}`}>
+                                <span className="flex items-center gap-2">
+                                    <input type="radio" name="formato-vitrine" className="accent-orange-500" checked={cfg.formato === v} disabled={cfg.versao === 'A' || !cfg.vitrine} onChange={() => setCfg({ ...cfg, formato: v })} />
+                                    <b className="text-sm text-white">{t}</b>
+                                </span>
+                                <span className="mt-1 block text-xs text-gray-400">{d}</span>
+                            </label>
+                        ))}
+                    </div>
+                </div>
                 {chave('movimento', 'Movimento nas fotos', 'Zoom lento na foto, que dá a sensação de vídeo. Vale até chegar o vídeo do lojista.')}
                 {chave('impulso', 'Impulso no topo dos Abertos agora', 'Loja com impulso ativo sobe para o topo da lista, com o selo Destaque.')}
                 <label className={`flex items-center justify-between gap-3 rounded-lg bg-gray-900/60 p-3 ${cfg.versao === 'A' || !cfg.impulso ? 'opacity-40' : ''}`}>
