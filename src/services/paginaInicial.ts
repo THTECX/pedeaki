@@ -1,4 +1,4 @@
-import { supabase } from './supabaseService';
+import { supabase, fetchLojasShopping } from './supabaseService';
 import { precoMinimo } from '../utils/variacoes';
 import type { MenuItem } from '../types';
 
@@ -86,9 +86,12 @@ export const fetchProdutosVitrine = async (lojaIds: string[], curadoria = false)
 /** escolhida: roda na vitrine; fora: vista e deixada de fora; nova: nunca vista; trocada: o lojista trocou a foto depois. */
 export interface FotoParaEscolher extends ProdutoVitrine { situacao: 'escolhida' | 'fora' | 'nova' | 'trocada' }
 export const fetchFotosParaEscolher = async (): Promise<{ fotos: FotoParaEscolher[]; semTabela: boolean }> => {
+    // Só lojas que estão no shopping (ativas, não vencidas e com "aparecer no shopping"): loja fora não roda na vitrine.
+    const ids = (await fetchLojasShopping().catch(() => [])).map(l => l.id);
+    if (!ids.length) return { fotos: [], semTabela: (await fetchFotosVistas()) === null };
     const [{ data }, vistas] = await Promise.all([
         supabase.from('menu_items').select('id,name,price,image,store_id,variacoes,somente_balcao')
-            .eq('is_available', true).not('image', 'is', null).neq('image', '').limit(3000),
+            .in('store_id', ids).eq('is_available', true).not('image', 'is', null).neq('image', '').limit(3000),
         fetchFotosVistas(),
     ]);
     const fotos = ((data || []) as any[]).filter(comFotoDeLink).map(p => {
