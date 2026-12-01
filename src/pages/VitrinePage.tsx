@@ -8,6 +8,8 @@ import { fetchLojasShopping, fetchInfoLojasShopping, impulsoAtivo, type LojaShop
 import { fetchImpulsoVagas, type ImpulsoVagas } from '../services/impulso';
 import { statusDaLoja, type InfoLojaShopping } from '../utils/lojaAberta';
 import { InstalarApp } from '../components/InstalarApp';
+import { VitrineProdutos } from '../components/VitrineProdutos';
+import { fetchInicioConfig, inicioGuardado, fetchProdutosVitrine, sequenciaDaVitrine, type InicioConfig, type ProdutoVitrine } from '../services/paginaInicial';
 
 // Nova home do shopping (desenho aprovado na rodada 4). Rota /vitrine, separada da /shopping atual.
 // Só mostra o que existe no banco: nome, logo, categoria e cidade da loja. Dono, tempo, taxa e
@@ -67,8 +69,16 @@ const VitrinePage: React.FC = () => {
     const campo = useRef<HTMLInputElement>(null);
     const lista = useRef<HTMLElement>(null);
     const [vagasInfo, setVagasInfo] = useState<ImpulsoVagas | null>(null);
-    // Categoria marcada (comeca em Comer; tocar de novo na marcada mostra tudo)
-    const [grupo, setGrupo] = useState<string | null>('Comer');
+    // Versão da página (Super Admin > Shopping, SQL 26). Abre com a última vista no aparelho e confere no banco.
+    const [cfg, setCfg] = useState<InicioConfig>(inicioGuardado);
+    const B = cfg.versao === 'B';
+    useEffect(() => { fetchInicioConfig().then(setCfg).catch(() => { /* fica a guardada */ }); }, []);
+    // Categoria marcada. Versão A: começa em Comer. Versão B: começa sem nenhuma (mistura de todas as abertas).
+    // Tocar de novo na marcada mostra tudo.
+    const [grupo, setGrupo] = useState<string | null>(() => (inicioGuardado().versao === 'B' ? null : 'Comer'));
+    const versaoInicial = useRef(cfg.versao);
+    useEffect(() => { if (cfg.versao !== versaoInicial.current) { versaoInicial.current = cfg.versao; setGrupo(cfg.versao === 'B' ? null : 'Comer'); } }, [cfg.versao]);
+    const [vitrine, setVitrine] = useState<ProdutoVitrine[]>([]);
 
     // Fontes só desta página
     useEffect(() => {
@@ -104,6 +114,25 @@ const VitrinePage: React.FC = () => {
     const patrocinadas = useMemo(() => (lojas || []).filter(l => impulsoAtivo(l) !== null), [lojas]);
     // Vagas vazias viram convite para o lojista impulsionar (so com o SQL 20 rodado e o impulso ligado).
     const vazias = vagasInfo && vagasInfo.ativo ? Math.max(0, vagasInfo.vagas - patrocinadas.length) : 0;
+
+    // Versão B: lojas abertas (todas as categorias) alimentam a vitrine de produtos com foto.
+    const lojasPorId = useMemo(() => Object.fromEntries((lojas || []).map(l => [l.id, l])), [lojas]);
+    const idsAbertas = useMemo(
+        () => (lojas || []).filter(l => statusDaLoja(infos[l.id]).aberta !== false).map(l => l.id).sort().join(','),
+        [lojas, infos],
+    );
+    useEffect(() => {
+        if (!B || !cfg.vitrine || !idsAbertas) { setVitrine([]); return; }
+        let vivo = true;
+        fetchProdutosVitrine(idsAbertas.split(',')).then(p => { if (vivo) setVitrine(sequenciaDaVitrine(p, 8)); });
+        return () => { vivo = false; };
+    }, [B, cfg.vitrine, idsAbertas]);
+    // Versão B: quem tem impulso ativo sobe para o topo dos abertos, até o limite de vagas.
+    const abertasB = useMemo(() => {
+        if (!cfg.impulso) return abertas.map(x => ({ ...x, destaque: false }));
+        const pagos = abertas.filter(x => impulsoAtivo(x.l) !== null).slice(0, Math.max(0, cfg.vagas));
+        return [...pagos.map(x => ({ ...x, destaque: true })), ...abertas.filter(x => !pagos.includes(x)).map(x => ({ ...x, destaque: false }))];
+    }, [abertas, cfg.impulso, cfg.vagas]);
 
     // Volta (POP) para a vitrine: devolve a rolagem de onde a pessoa saiu.
     const rolagemRestaurada = useRef(false);
@@ -152,6 +181,147 @@ const VitrinePage: React.FC = () => {
         </Link>
     );
 
+    const botoesCategorias = (
+        <div className="grid grid-cols-6 gap-1.5 px-4">
+            {CATEGORIAS.map(({ nome, cor, Icone }) => {
+                const qtd = contagem[nome] || 0;
+                const marcada = grupo === nome;
+                if (qtd === 0) return (
+                    <div key={nome} style={{ ...corte(8), borderColor: `${cor}73` }}
+                        className="bg-[#2A2430] py-2 px-0.5 border flex flex-col items-center gap-1">
+                        <Icone size={18} style={{ color: cor }} />
+                        <span style={{ fontFamily: 'Anton, sans-serif' }} className="text-[10px] tracking-normal uppercase leading-none">{nome}</span>
+                        <span className="text-[7px] font-bold uppercase tracking-wide text-[#C9C1D1]">Em breve</span>
+                    </div>
+                );
+                // Versão B sem categoria marcada: todas acesas (a lista mostra a mistura de tudo que está aberto)
+                const apagada = B ? (grupo ? 'opacity-60' : '') : 'opacity-80';
+                return (
+                    <button key={nome} onClick={() => { setGrupo(marcada ? null : nome); setTexto(''); irParaLojas(); }}
+                        aria-pressed={marcada}
+                        style={{ ...corte(8), borderColor: cor, ...(marcada ? { backgroundColor: cor, boxShadow: `0 0 14px -2px ${cor}` } : {}) }}
+                        className={`py-2 px-0.5 border-2 flex flex-col items-center gap-1 active:scale-[0.97] ${marcada ? 'text-black' : `bg-[#1A171F] text-[#F7EFE4] ${apagada}`}`}>
+                        <Icone size={18} style={marcada ? undefined : { color: cor }} />
+                        <span style={{ fontFamily: 'Anton, sans-serif' }} className="text-[10px] tracking-normal uppercase leading-none">{nome}</span>
+                        <span className={`text-[7px] font-bold uppercase tracking-wide ${marcada ? 'text-black' : ''}`} style={marcada ? undefined : { color: cor }}>{qtd} {qtd === 1 ? 'loja' : 'lojas'}</span>
+                    </button>
+                );
+            })}
+        </div>
+    );
+
+    const campoBusca = (
+        <label style={corte(6)} className="flex items-center bg-[#3E3647] border border-[#5A506A] focus-within:border-[#FF6A1A]">
+            <Search size={18} className="ml-3 shrink-0" />
+            <input
+                ref={campo}
+                value={texto}
+                onChange={e => setTexto(e.target.value)}
+                type="search"
+                placeholder={B ? 'Buscar loja...' : 'Buscar loja no shopping...'}
+                className="w-full bg-transparent py-2 px-2.5 text-[13px] placeholder:text-[#CFC7D6] border-none outline-none focus:ring-0"
+            />
+        </label>
+    );
+
+    const navegacao = (
+        <nav className="fixed bottom-0 left-1/2 -translate-x-1/2 w-full max-w-[390px] z-50 bg-[#15121A] border-t border-[#241F2B] px-2 py-1 flex items-center justify-around" style={{ paddingBottom: 'env(safe-area-inset-bottom, 0px)' }}>
+            <button onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })} className="flex flex-col items-center py-1 text-[#FF6A1A] font-bold"><Home size={20} /><span className="text-[10px] tracking-wider mt-0.5">Início</span></button>
+            <button onClick={irParaBusca} className="flex flex-col items-center py-1 text-[#B9B0C2] font-medium"><Search size={20} /><span className="text-[10px] tracking-wider mt-0.5">Busca</span></button>
+            <span className="flex flex-col items-center py-1 text-[#B9B0C2]/40 font-medium" title="O carrinho do shopping vem depois"><ShoppingCart size={20} /><span className="text-[10px] tracking-wider mt-0.5">Carrinho</span></span>
+            <Link to="/perfil" className="flex flex-col items-center py-1 text-[#B9B0C2] font-medium"><User size={20} /><span className="text-[10px] tracking-wider mt-0.5">Perfil</span></Link>
+        </nav>
+    );
+
+    // Cartão compacto da versão B: uma linha com logo, nome, categoria e horário.
+    const cartaoB = (l: LojaShopping, st: ReturnType<typeof statusDaLoja>, info: InfoLojaShopping | undefined, destaque: boolean) => (
+        <Link key={l.id} to={`/${l.slug}`} style={{ ...corte(10), ...(destaque ? { boxShadow: 'inset 0 0 0 2px #FF6A1A' } : {}) }}
+            className="bg-[#F7EFE4] text-[#15121A] py-2 pl-2 pr-2.5 flex items-center gap-2.5 active:scale-[0.99]">
+            <div style={corte(7)} className="w-12 h-12 shrink-0 overflow-hidden bg-black"><Imagem loja={l} /></div>
+            <div className="min-w-0 flex-1">
+                <h3 style={{ fontFamily: 'Anton, sans-serif' }} className="text-[16px] tracking-wide uppercase leading-none truncate">
+                    {l.name}
+                    {destaque && <span style={{ ...corte(3), fontFamily: '"Space Grotesk", sans-serif' }} className="ml-1.5 align-[2px] px-1.5 py-0.5 bg-[#FF6A1A] text-black text-[8.5px] font-bold tracking-wider">DESTAQUE</span>}
+                </h3>
+                <p className="text-[11px] text-[#55565B] mt-1 truncate">
+                    {[l.categoria, st.detalhe || (st.aberta === true ? 'aberto agora' : ''), (info?.tempo_tipico_min ?? 0) > 0 ? `cerca de ${info!.tempo_tipico_min} min` : ''].filter(Boolean).join(' • ')}
+                </p>
+            </div>
+            <span style={corte(7)} className="shrink-0 w-[30px] h-[30px] bg-[#FF6A1A] text-black flex items-center justify-center" aria-hidden="true"><ArrowRight size={16} /></span>
+        </Link>
+    );
+
+    if (B) return (
+        <div onClickCapture={guardarRolagem} className="min-h-screen flex justify-center bg-[#0B0910]" style={{ fontFamily: '"Space Grotesk", sans-serif' }}>
+            <div className="w-full max-w-[390px] min-h-screen bg-[#110E15] text-[#F7EFE4] border-x border-[#241F2B] flex flex-col pb-24">
+
+                {/* Topo curto: frase do app, marca e cidade (versão B) */}
+                <div className="px-4 pt-2.5 pb-1">
+                    <div style={corte(9)} className="border border-[#3A3140] bg-[linear-gradient(105deg,#FF6A1A_0%,#D9541A_30%,#5A2E1F_62%,#241F2B_100%)] pl-3 pr-2.5 py-2 grid gap-[5px]">
+                        <div className="flex items-center justify-between gap-2 min-w-0">
+                            <p style={{ fontFamily: 'Anton, sans-serif', textShadow: '0 1px 2px rgba(0,0,0,.35)' }} className="text-[15px] tracking-wide uppercase leading-none truncate">Peça das lojas da sua cidade</p>
+                            <div className="flex items-center gap-[5px] shrink-0">
+                                <div className="w-[5px] h-[13px] bg-[#FF6A1A] shadow-[0_0_8px_#FF6A1A]" />
+                                <span style={{ fontFamily: 'Anton, sans-serif', textShadow: '0 0 12px rgba(255,106,26,.8)' }} className="text-[18px] tracking-wider uppercase leading-none">PEDE AKI</span>
+                            </div>
+                        </div>
+                        <div className="flex items-center justify-between gap-2 min-w-0">
+                            <p style={{ textShadow: '0 1px 2px rgba(0,0,0,.35)' }} className="text-[10.5px] font-bold leading-tight truncate">Comida, farmácia, agro e outros no app.</p>
+                            <span style={corte(3)} className="shrink-0 inline-flex items-center gap-0.5 bg-black/55 text-[8.5px] font-bold pl-[3px] pr-[5px] py-0.5">
+                                <MapPin size={9} className="text-[#FF6A1A]" />{CIDADE_FIXA}
+                            </span>
+                        </div>
+                    </div>
+                </div>
+
+                <main className="flex flex-col gap-3 pt-1.5">
+                    <InstalarApp escuro />
+
+                    {botoesCategorias}
+
+                    {/* Busca embaixo das categorias; fica presa no topo ao rolar */}
+                    <div className="sticky top-0 z-40 bg-[#110E15]/95 backdrop-blur-md px-4 py-1.5 -my-1.5">{campoBusca}</div>
+
+                    {cfg.vitrine && !termo && <VitrineProdutos itens={vitrine} lojas={lojasPorId} movimento={cfg.movimento} />}
+
+                    {/* Só as lojas abertas; quem tem impulso fica em cima */}
+                    <section ref={lista} className="flex flex-col gap-2.5 scroll-mt-16">
+                        <div className="relative flex items-center justify-center px-4">
+                            <h2 style={{ fontFamily: 'Anton, sans-serif' }} className="text-[22px] tracking-wide uppercase leading-none text-center">
+                                {termo ? 'Resultado' : grupo ? `${grupo} · abertos agora` : 'Abertos agora'}
+                            </h2>
+                            {grupo && !termo && <button onClick={() => setGrupo(null)} className="absolute right-4 text-[10px] font-bold uppercase tracking-wider text-[#FF6A1A]">ver todas</button>}
+                        </div>
+                        <div className="flex flex-col gap-2 px-4">
+                            {lojas === null && <p className="text-[13px] text-[#CFC7D6] text-center">Carregando as lojas da cidade...</p>}
+                            {lojas !== null && abertasB.length === 0 && (
+                                <p className="text-[13px] text-[#CFC7D6] text-center">
+                                    {termo ? 'Nenhuma loja aberta com esse nome.' : visiveis.length ? 'Nenhuma loja aberta agora. Volte mais tarde.' : 'Ainda não chegamos aqui. Em breve as primeiras lojas.'}
+                                </p>
+                            )}
+                            {abertasB.map(({ l, st, info, destaque }) => cartaoB(l, st, info, destaque))}
+                        </div>
+                    </section>
+
+                    {/* Convite ao lojista */}
+                    <section className="px-4 pt-2">
+                        <div style={corte(10)} className="bg-[#1A171F] border border-[#322C3A] p-4 flex flex-col gap-2.5">
+                            <div className="flex items-center gap-2 text-[#FF6A1A]">
+                                <Megaphone size={18} />
+                                <span className="text-[11px] font-bold uppercase tracking-widest">Comércio de {CIDADE_FIXA}</span>
+                            </div>
+                            <h4 style={{ fontFamily: 'Anton, sans-serif' }} className="text-[22px] tracking-wide uppercase leading-tight">QUER VER SUA LOJA AQUI?</h4>
+                            <p className="text-[12px] text-[#B9B0C2] leading-relaxed">Coloque sua vitrine digital no ar sem burocracia e atenda os clientes da nossa cidade.</p>
+                            <Link to="/cadastro" style={corte(8)} className="mt-1 py-2 px-3 bg-[#1D1923] border border-[#FF6A1A]/50 text-center font-bold text-[12px] tracking-wider uppercase">Cadastrar meu negócio</Link>
+                        </div>
+                    </section>
+                </main>
+
+                {navegacao}
+            </div>
+        </div>
+    );
+
     return (
         <div onClickCapture={guardarRolagem} className="min-h-screen flex justify-center bg-[#0B0910]" style={{ fontFamily: '"Space Grotesk", sans-serif' }}>
             <div className="w-full max-w-[390px] min-h-screen bg-[#110E15] text-[#F7EFE4] border-x border-[#241F2B] flex flex-col pb-24 overflow-x-hidden">
@@ -168,17 +338,7 @@ const VitrinePage: React.FC = () => {
                             <span style={{ fontFamily: 'Anton, sans-serif', textShadow: '0 0 12px rgba(255,106,26,.7)' }} className="text-[24px] tracking-wider uppercase">PEDE AKI</span>
                         </div>
                     </div>
-                    <label style={corte(6)} className="flex items-center bg-[#3E3647] border border-[#5A506A] focus-within:border-[#FF6A1A]">
-                        <Search size={18} className="ml-3 shrink-0" />
-                        <input
-                            ref={campo}
-                            value={texto}
-                            onChange={e => setTexto(e.target.value)}
-                            type="search"
-                            placeholder="Buscar loja no shopping..."
-                            className="w-full bg-transparent py-2 px-2.5 text-[13px] placeholder:text-[#CFC7D6] border-none outline-none focus:ring-0"
-                        />
-                    </label>
+                    {campoBusca}
                 </header>
 
                 <main className="flex flex-col gap-4 pt-3">
@@ -188,30 +348,7 @@ const VitrinePage: React.FC = () => {
                     {/* Categorias */}
                     <section className="flex flex-col gap-2.5">
                         {titulo('O QUE VOCÊ QUER HOJE?')}
-                        <div className="grid grid-cols-6 gap-1.5 px-4">
-                            {CATEGORIAS.map(({ nome, cor, Icone }) => {
-                                const qtd = contagem[nome] || 0;
-                                const marcada = grupo === nome;
-                                if (qtd === 0) return (
-                                    <div key={nome} style={{ ...corte(8), borderColor: `${cor}73` }}
-                                        className="bg-[#2A2430] py-2 px-0.5 border flex flex-col items-center gap-1">
-                                        <Icone size={18} style={{ color: cor }} />
-                                        <span style={{ fontFamily: 'Anton, sans-serif' }} className="text-[10px] tracking-normal uppercase leading-none">{nome}</span>
-                                        <span className="text-[7px] font-bold uppercase tracking-wide text-[#C9C1D1]">Em breve</span>
-                                    </div>
-                                );
-                                return (
-                                    <button key={nome} onClick={() => { setGrupo(marcada ? null : nome); setTexto(''); irParaLojas(); }}
-                                        aria-pressed={marcada}
-                                        style={{ ...corte(8), borderColor: cor, ...(marcada ? { backgroundColor: cor, boxShadow: `0 0 14px -2px ${cor}` } : {}) }}
-                                        className={`py-2 px-0.5 border-2 flex flex-col items-center gap-1 active:scale-[0.97] ${marcada ? 'text-black' : 'bg-[#1A171F] text-[#F7EFE4] opacity-80'}`}>
-                                        <Icone size={18} style={marcada ? undefined : { color: cor }} />
-                                        <span style={{ fontFamily: 'Anton, sans-serif' }} className="text-[10px] tracking-normal uppercase leading-none">{nome}</span>
-                                        <span className={`text-[7px] font-bold uppercase tracking-wide ${marcada ? 'text-black' : ''}`} style={marcada ? undefined : { color: cor }}>{qtd} {qtd === 1 ? 'loja' : 'lojas'}</span>
-                                    </button>
-                                );
-                            })}
-                        </div>
+                        {botoesCategorias}
                         <Link to="/cadastro" className="self-start px-4 text-[11px] font-bold uppercase tracking-wider text-[#C9C1D1] flex items-center gap-1">
                             <Plus size={14} className="text-[#FF6A1A]" />Falta uma categoria? Indique uma loja
                         </Link>
@@ -292,12 +429,7 @@ const VitrinePage: React.FC = () => {
                 </main>
 
                 {/* Navegação */}
-                <nav className="fixed bottom-0 left-1/2 -translate-x-1/2 w-full max-w-[390px] z-50 bg-[#15121A] border-t border-[#241F2B] px-2 py-1 flex items-center justify-around" style={{ paddingBottom: 'env(safe-area-inset-bottom, 0px)' }}>
-                    <button onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })} className="flex flex-col items-center py-1 text-[#FF6A1A] font-bold"><Home size={20} /><span className="text-[10px] tracking-wider mt-0.5">Início</span></button>
-                    <button onClick={irParaBusca} className="flex flex-col items-center py-1 text-[#B9B0C2] font-medium"><Search size={20} /><span className="text-[10px] tracking-wider mt-0.5">Busca</span></button>
-                    <span className="flex flex-col items-center py-1 text-[#B9B0C2]/40 font-medium" title="O carrinho do shopping vem depois"><ShoppingCart size={20} /><span className="text-[10px] tracking-wider mt-0.5">Carrinho</span></span>
-                    <Link to="/perfil" className="flex flex-col items-center py-1 text-[#B9B0C2] font-medium"><User size={20} /><span className="text-[10px] tracking-wider mt-0.5">Perfil</span></Link>
-                </nav>
+                {navegacao}
             </div>
         </div>
     );

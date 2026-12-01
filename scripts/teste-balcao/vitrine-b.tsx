@@ -1,0 +1,85 @@
+// Página inicial versão B (01/12/2026): monta a VitrinePage real com dados falsos e confere o que aparece.
+// Rodar: node scripts/teste-balcao/vitrine-b.build.cjs && node scripts/teste-balcao/vitrine-b.cjs
+import './prelude';
+import React from 'react';
+import { createRoot } from 'react-dom/client';
+import { act } from 'react';
+import { MemoryRouter } from 'react-router-dom';
+import { dadosVitrine } from './stub-vitrine';
+
+let ok = 0, falha = 0;
+const conf = (c: boolean, m: string) => { if (c) ok++; else { falha++; console.log('FALHOU', m); } };
+const dormir = (ms: number) => new Promise(r => setTimeout(r, ms));
+const amanha = new Date(Date.now() + 86400000).toISOString();
+
+dadosVitrine.lojas = [
+    { id: 'jobs', name: 'Jobs Food', slug: 'jobs', categoria: 'Pizzaria', cidade: 'Tocantins', impulso: 'nenhum' },
+    { id: 'mada', name: 'Madagascar Lanches', slug: 'mada', categoria: 'Lanchonete', cidade: 'Tocantins', impulso: 'destaque', impulso_ate: amanha },
+    { id: 'luiz', name: 'Casa do Luiz', slug: 'luiz', categoria: 'Agro', cidade: 'Tocantins' },
+    { id: 'zeca', name: 'Lanche Fechado', slug: 'zeca', categoria: 'Lanchonete', cidade: 'Tocantins' },
+];
+dadosVitrine.infos = [
+    { store_id: 'jobs', manual_status: 'open' }, { store_id: 'mada', manual_status: 'open' },
+    { store_id: 'luiz', manual_status: 'open' }, { store_id: 'zeca', manual_status: 'closed' },
+];
+dadosVitrine.produtos = [
+    { id: 1, name: 'Pizza Frita Calabresa', price: 30, image: 'https://img/1.jpg', store_id: 'jobs', variacoes: null },
+    { id: 2, name: '4 Queijos', price: 27, image: 'https://img/2.jpg', store_id: 'jobs', variacoes: [{ id: 'g', nome: 'Tamanho', modo: 'define', opcoes: [{ id: 'a', nome: '4 fatias', preco: 27 }, { id: 'b', nome: '8 fatias', preco: 35 }] }] },
+    { id: 3, name: 'X-Tudo', price: 24, image: 'https://img/3.jpg', store_id: 'mada', variacoes: null },
+    { id: 4, name: 'Só no balcão', price: 5, image: 'https://img/4.jpg', store_id: 'mada', somente_balcao: true },
+    { id: 5, name: 'Sem foto boa', price: 5, image: 'data:image/png;base64,xx', store_id: 'luiz' },
+];
+
+(async () => {
+    const { default: VitrinePage } = await import('@novo/pages/VitrinePage');
+    const raiz = document.getElementById('root')!;
+    const r = createRoot(raiz);
+    await act(async () => { r.render(<MemoryRouter><VitrinePage /></MemoryRouter>); });
+    await act(async () => { await dormir(300); });
+    const txt = () => raiz.textContent || '';
+
+    conf(txt().includes('Peça das lojas da sua cidade'), 'faixa do topo');
+    conf(txt().includes('Comida, farmácia, agro e outros no app.'), 'frase nova');
+    conf(!txt().includes('O QUE VOCÊ QUER HOJE?'), 'sem o título antigo');
+    conf(!txt().includes('Falta uma categoria'), 'sem o link de categoria');
+    conf(!txt().includes('FECHADAS NO MOMENTO') && !txt().includes('Lanche Fechado'), 'sem lojas fechadas');
+    conf(txt().includes('Abertos agora') && !txt().includes('Comer · abertos agora'), 'mistura sem categoria marcada');
+    const nomes = [...raiz.querySelectorAll('h3')].map(h => h.textContent || '');
+    conf(nomes[0]?.startsWith('Madagascar Lanches') && nomes[0].includes('DESTAQUE'), 'impulso no topo: ' + nomes.join(' | '));
+    conf(nomes.some(n => n.startsWith('Casa do Luiz')), 'agro aparece na mistura');
+    // vitrine
+    const imgs = [...raiz.querySelectorAll('img')].map(i => i.getAttribute('src'));
+    conf(imgs.includes('https://img/1.jpg') && imgs.includes('https://img/3.jpg'), 'vitrine com produtos de 2 lojas');
+    conf(!imgs.includes('https://img/4.jpg'), 'produto só de balcão fora da vitrine');
+    conf(!imgs.some(s => s?.startsWith('data:')), 'foto em base64 fora da vitrine');
+    conf(txt().includes('Agora nas lojas da cidade'), 'título da vitrine');
+    // ordem: categorias antes da busca, busca antes da vitrine
+    const html = raiz.innerHTML;
+    conf(html.indexOf('Hortifruti') < html.indexOf('Buscar loja') && html.indexOf('Buscar loja') < html.indexOf('Agora nas lojas'), 'ordem categorias > busca > vitrine');
+    // filtro por categoria
+    const agro = [...raiz.querySelectorAll('button')].find(b => b.textContent?.includes('Agro'))!;
+    await act(async () => { agro.dispatchEvent(new MouseEvent('click', { bubbles: true })); });
+    conf(txt().includes('Agro · abertos agora'), 'filtro Agro');
+    const nomesAgro = [...raiz.querySelectorAll('h3')].map(h => h.textContent || '');
+    conf(nomesAgro.length === 1 && nomesAgro[0].startsWith('Casa do Luiz'), 'só a agro: ' + nomesAgro.join(' | '));
+    const verTodas = [...raiz.querySelectorAll('button')].find(b => b.textContent === 'ver todas')!;
+    await act(async () => { verTodas.dispatchEvent(new MouseEvent('click', { bubbles: true })); });
+    conf([...raiz.querySelectorAll('h3')].length === 3, 'ver todas volta a mistura');
+    // a vitrine passa sozinha
+    const pedir1 = raiz.querySelector('a[href="/jobs"], a[href="/mada"]')?.closest('section')?.querySelector('h4')?.textContent;
+    await act(async () => { await dormir(4200); });
+    const pedir2 = [...raiz.querySelectorAll('h4')].map(h => h.textContent)[0];
+    conf(!!pedir1 && !!pedir2 && pedir1 !== pedir2, `vitrine trocou de produto: ${pedir1} -> ${pedir2}`);
+
+    // versão A continua igual
+    dadosVitrine.config = { ...dadosVitrine.config, inicio_versao: 'A' };
+    localStorage.clear();
+    r.unmount();
+    const r2 = createRoot(raiz);
+    await act(async () => { r2.render(<MemoryRouter><VitrinePage /></MemoryRouter>); });
+    await act(async () => { await dormir(300); });
+    conf(txt().includes('O QUE VOCÊ QUER HOJE?') && txt().includes('FECHADAS NO MOMENTO'), 'versão A como era');
+    conf(!txt().includes('Agora nas lojas da cidade'), 'versão A sem vitrine');
+    console.log(`ok ${ok} falha ${falha}`);
+    process.exit(falha ? 1 : 0);
+})().catch(e => { console.error(e); process.exit(1); });
