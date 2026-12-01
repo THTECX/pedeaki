@@ -5,6 +5,22 @@
 --   inicio_movimento foto da vitrine com movimento de zoom, enquanto o vídeo do lojista não existe
 --   inicio_impulso  loja com impulso ativo sobe para o topo dos Abertos agora (até inicio_vagas lojas)
 -- Pode rodar duas vezes.
+-- O SQL 13 (marca da plataforma) não tinha sido rodado neste banco: a tabela é criada aqui, igual ao SQL 13.
+
+create table if not exists public.plataforma_marca (
+  id int primary key check (id = 1),
+  nome text not null default 'Pede Aki',
+  logo_url text,
+  cor_primaria text not null default '#ea580c' check (cor_primaria ~* '^#[0-9a-f]{6}$'),
+  cor_secundaria text not null default '#f59e0b' check (cor_secundaria ~* '^#[0-9a-f]{6}$'),
+  atualizado_em timestamptz default now()
+);
+alter table public.plataforma_marca enable row level security;
+drop policy if exists marca_leitura_publica on public.plataforma_marca;
+create policy marca_leitura_publica on public.plataforma_marca for select to anon, authenticated using (true);
+drop policy if exists marca_escrita_admin on public.plataforma_marca;
+create policy marca_escrita_admin on public.plataforma_marca for all to authenticated
+  using (public.is_platform_admin()) with check (public.is_platform_admin());
 
 alter table public.plataforma_marca add column if not exists inicio_versao text not null default 'A';
 alter table public.plataforma_marca drop constraint if exists plataforma_marca_inicio_versao_check;
