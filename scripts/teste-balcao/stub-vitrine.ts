@@ -2,13 +2,13 @@
 const g: any = globalThis;
 export const dadosVitrine: any = (g.__vit ||= {
     config: { inicio_versao: 'B', inicio_vitrine: true, inicio_movimento: true, inicio_impulso: true, inicio_vagas: 3 },
-    lojas: [], infos: [], produtos: [],
+    lojas: [], infos: [], produtos: [], vistas: [],
 });
 const consulta = (tabela: string) => {
     const q: any = {
         select: () => q, eq: () => q, in: () => q, not: () => q, neq: () => q, limit: () => q, order: () => q,
         maybeSingle: async () => (tabela === 'plataforma_marca' ? { data: dadosVitrine.config, error: null } : { data: null, error: null }),
-        then: (ok: any) => ok(tabela === 'menu_items' ? { data: dadosVitrine.produtos, error: null } : { data: [], error: null }),
+        then: (ok: any) => ok(tabela === 'menu_items' ? { data: dadosVitrine.produtos, error: null } : tabela === 'vitrine_fotos' ? { data: dadosVitrine.vistas, error: null } : { data: [], error: null }),
         update: () => ({ eq: async () => ({ error: null }) }),
     };
     return q;

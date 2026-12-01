@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { NavLink, Navigate, Route, Routes } from 'react-router-dom';
 import { LayoutDashboard, Store, Percent, Receipt, Activity, Globe, Settings, LogOut, Lock, Palette, Bike, QrCode } from 'lucide-react';
 import { supabase } from '../../services/supabaseService';
@@ -13,6 +13,20 @@ import { PlataformaSecao } from './PlataformaSecao';
 import { MarcaSecao } from './MarcaSecao';
 import { MotoboysSecao } from './MotoboysSecao';
 import { QrSecao } from './QrSecao';
+import { contarFotosEsperando } from '../../services/paginaInicial';
+
+/** Fotos de produto novas ou trocadas esperando o Ikarus decidir se entram na vitrine (aviso no menu Shopping). */
+const useFotosEsperando = () => {
+    const [n, setN] = useState(0);
+    useEffect(() => {
+        const contar = () => { contarFotosEsperando().then(setN).catch(() => setN(0)); };
+        contar();
+        window.addEventListener('pedeaki:fotos-vitrine', contar);
+        return () => window.removeEventListener('pedeaki:fotos-vitrine', contar);
+    }, []);
+    return n;
+};
+const Aviso: React.FC<{ n: number }> = ({ n }) => (n > 0 ? <span className="ml-auto rounded-full bg-blue-600 px-2 py-0.5 text-[10px] font-bold text-white" title="Fotos esperando para a vitrine">{n}</span> : null);
 
 const ITENS = [
     { para: '/super-admin', fim: true, rotulo: 'Visão geral', Icone: LayoutDashboard },
@@ -68,7 +82,9 @@ export const CentralDeGestao: React.FC = () => (
 );
 
 /** Menu lateral e corpo. Separado do carregamento de dados para poder ser visto com dados de exemplo. */
-export const LayoutDaCentral: React.FC = () => (
+export const LayoutDaCentral: React.FC = () => {
+    const esperando = useFotosEsperando();
+    return (
         <div className="min-h-screen bg-gray-900 text-gray-100 md:flex">
             <aside className="hidden md:flex md:w-60 shrink-0 flex-col border-r border-gray-800 bg-gray-950 p-4">
                 <div className="mb-6 px-2">
@@ -77,7 +93,7 @@ export const LayoutDaCentral: React.FC = () => (
                 </div>
                 <nav className="space-y-1 flex-1">
                     {ITENS.map(({ para, fim, rotulo, Icone }) => (
-                        <NavLink key={para} to={para} end={fim} className={classe}><Icone size={18} /> {rotulo}</NavLink>
+                        <NavLink key={para} to={para} end={fim} className={classe}><Icone size={18} /> {rotulo}{para === '/super-admin/shopping' && <Aviso n={esperando} />}</NavLink>
                     ))}
                     <p className="px-3 pt-6 pb-1 text-[11px] font-bold uppercase tracking-wide text-gray-600">Em breve</p>
                     {EM_BREVE.map(t => <div key={t} className="flex items-center gap-3 rounded-lg px-3 py-2 text-sm text-gray-600"><Lock size={15} /> {t}</div>)}
@@ -89,11 +105,12 @@ export const LayoutDaCentral: React.FC = () => (
                 {/* Menu no celular */}
                 <nav className="md:hidden flex gap-2 overflow-x-auto border-b border-gray-800 bg-gray-950 px-3 py-2">
                     {ITENS.map(({ para, fim, rotulo }) => (
-                        <NavLink key={para} to={para} end={fim} className={({ isActive }) => `shrink-0 rounded-full px-4 py-1.5 text-sm font-bold ${isActive ? 'bg-blue-600 text-white' : 'bg-gray-800 text-gray-300'}`}>{rotulo}</NavLink>
+                        <NavLink key={para} to={para} end={fim} className={({ isActive }) => `shrink-0 rounded-full px-4 py-1.5 text-sm font-bold ${isActive ? 'bg-blue-600 text-white' : 'bg-gray-800 text-gray-300'}`}>{rotulo}{para === '/super-admin/shopping' && esperando > 0 ? ` (${esperando})` : ''}</NavLink>
                     ))}
                     <button onClick={() => supabase.auth.signOut()} className="shrink-0 rounded-full px-4 py-1.5 text-sm font-bold bg-gray-800 text-gray-400">Sair</button>
                 </nav>
                 <main className="p-4 md:p-8 max-w-7xl"><Corpo /></main>
             </div>
         </div>
-);
+    );
+};

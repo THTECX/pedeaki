@@ -95,6 +95,32 @@ dadosVitrine.produtos = [
     conf(!raiz.querySelector('button[aria-label="Próximo produto"]'), 'sem a faixa larga no formato 2 quadros');
     rd.unmount();
 
+    // curadoria: só a foto aprovada roda; produto com foto trocada depois da aprovação fica de fora
+    dadosVitrine.config = { ...dadosVitrine.config, inicio_formato: 'faixa', inicio_curadoria: true };
+    dadosVitrine.vistas = [
+        { menu_item_id: 3, image: 'https://img/3.jpg', escolhida: true },
+        { menu_item_id: 1, image: 'https://img/ANTIGA.jpg', escolhida: true },
+        { menu_item_id: 2, image: 'https://img/2.jpg', escolhida: false },
+    ];
+    localStorage.clear();
+    const rc = createRoot(raiz);
+    await act(async () => { rc.render(<MemoryRouter><VitrinePage /></MemoryRouter>); });
+    await act(async () => { await dormir(300); });
+    const fotosCur = [...raiz.querySelectorAll('img')].map(i => i.getAttribute('src'));
+    conf(fotosCur.includes('https://img/3.jpg'), 'foto aprovada roda');
+    conf(!fotosCur.includes('https://img/1.jpg'), 'foto trocada pelo lojista fica de fora');
+    conf(!fotosCur.includes('https://img/2.jpg'), 'foto deixada de fora não roda');
+    rc.unmount();
+    // lista do Super Admin: situação de cada foto
+    const { fetchFotosParaEscolher, contarFotosEsperando } = await import('@novo/services/paginaInicial');
+    const { fotos } = await fetchFotosParaEscolher();
+    const sit = Object.fromEntries(fotos.map(f => [String(f.id), f.situacao]));
+    conf(sit['1'] === 'trocada' && sit['2'] === 'fora' && sit['3'] === 'escolhida', 'situações: ' + JSON.stringify(sit));
+    conf(!('4' in sit) && !('5' in sit), 'balcão e base64 fora da lista');
+    dadosVitrine.vistas = dadosVitrine.vistas.filter((v: any) => v.menu_item_id !== 2);
+    conf(await contarFotosEsperando() === 2, 'esperando = nova + trocada');
+    dadosVitrine.config = { ...dadosVitrine.config, inicio_curadoria: false };
+
     // versão A continua igual
     dadosVitrine.config = { ...dadosVitrine.config, inicio_versao: 'A' };
     localStorage.clear();

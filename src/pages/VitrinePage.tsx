@@ -124,9 +124,9 @@ const VitrinePage: React.FC = () => {
     useEffect(() => {
         if (!B || !cfg.vitrine || !idsAbertas) { setVitrine([]); return; }
         let vivo = true;
-        fetchProdutosVitrine(idsAbertas.split(',')).then(p => { if (vivo) setVitrine(sequenciaDaVitrine(p, 8)); });
+        fetchProdutosVitrine(idsAbertas.split(','), cfg.curadoria).then(p => { if (vivo) setVitrine(sequenciaDaVitrine(p, 8)); });
         return () => { vivo = false; };
-    }, [B, cfg.vitrine, idsAbertas]);
+    }, [B, cfg.vitrine, cfg.curadoria, idsAbertas]);
     // Versão B: quem tem impulso ativo sobe para o topo dos abertos, até o limite de vagas.
     const abertasB = useMemo(() => {
         if (!cfg.impulso) return abertas.map(x => ({ ...x, destaque: false }));

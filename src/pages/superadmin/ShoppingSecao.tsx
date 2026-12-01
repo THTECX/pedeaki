@@ -4,6 +4,7 @@ import { tipoDaLoja, ROTULO_DO_TIPO } from '../../services/recursos';
 import { usePlataforma } from './dados';
 import { ImpulsoConfig } from './ImpulsoConfig';
 import { PaginaInicialConfig } from './PaginaInicialConfig';
+import { FotosDaVitrine } from './FotosDaVitrine';
 
 /** A vitrine do Pede Aki: quem aparece, quem está pronto para aparecer e quem aparece sem estar pronto. */
 export const ShoppingSecao: React.FC = () => {
@@ -25,6 +26,8 @@ export const ShoppingSecao: React.FC = () => {
             </div>
 
             <PaginaInicialConfig />
+
+            <FotosDaVitrine onMudou={() => window.dispatchEvent(new Event('pedeaki:fotos-vitrine'))} />
 
             <ImpulsoConfig />
 

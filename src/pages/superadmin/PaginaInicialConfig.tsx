@@ -63,6 +63,20 @@ export const PaginaInicialConfig: React.FC = () => {
                         ))}
                     </div>
                 </div>
+                <div className={`rounded-lg bg-gray-900/60 p-3 ${cfg.versao === 'A' || !cfg.vitrine ? 'opacity-40' : ''}`}>
+                    <b className="block text-sm text-white">Quais fotos rodam</b>
+                    <div className="mt-2 grid gap-2 sm:grid-cols-2">
+                        {([[true, 'Só as que eu escolher', 'Nada entra sem você. Escolha no quadro Fotos da vitrine, logo abaixo.'], [false, 'Todas com foto', 'Automático: toda foto de produto de loja aberta entra.']] as const).map(([v, t, d]) => (
+                            <label key={String(v)} className={`cursor-pointer rounded-lg border-2 p-2.5 ${cfg.curadoria === v ? 'border-orange-500 bg-orange-500/10' : 'border-gray-700'}`}>
+                                <span className="flex items-center gap-2">
+                                    <input type="radio" name="curadoria-vitrine" className="accent-orange-500" checked={cfg.curadoria === v} disabled={cfg.versao === 'A' || !cfg.vitrine} onChange={() => setCfg({ ...cfg, curadoria: v })} />
+                                    <b className="text-sm text-white">{t}</b>
+                                </span>
+                                <span className="mt-1 block text-xs text-gray-400">{d}</span>
+                            </label>
+                        ))}
+                    </div>
+                </div>
                 {chave('movimento', 'Movimento nas fotos', 'Zoom lento na foto, que dá a sensação de vídeo. Vale até chegar o vídeo do lojista.')}
                 {chave('impulso', 'Impulso no topo dos Abertos agora', 'Loja com impulso ativo sobe para o topo da lista, com o selo Destaque.')}
                 <label className={`flex items-center justify-between gap-3 rounded-lg bg-gray-900/60 p-3 ${cfg.versao === 'A' || !cfg.impulso ? 'opacity-40' : ''}`}>
