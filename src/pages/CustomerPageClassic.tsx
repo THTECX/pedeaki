@@ -401,7 +401,13 @@ const PedeAkiInfoLoja: React.FC<{ settings: Partial<Settings> | null; loja: any;
     return (
         <section className="px-4 pt-3">
             <div style={corteAki(14)} className="bg-[var(--pa-card)] text-[var(--pa-ink)] border-2 border-[var(--pa-line)] px-3 pt-3 pb-3 flex flex-col items-center gap-1.5 text-center">
-                <div style={corteAki(10)} className="w-16 h-16 bg-primary p-[2px] shrink-0">
+                {/* Capa: a "Foto de destaque" do painel (Configurações > Identidade Visual). Sem ela, fica como antes. */}
+                {settings?.heroImageUrl && (
+                    <div className="-mx-3 -mt-3 self-stretch h-28 overflow-hidden bg-[var(--pa-chip)]">
+                        <img src={settings.heroImageUrl} alt="" className="w-full h-full object-cover" />
+                    </div>
+                )}
+                <div style={corteAki(10)} className={`w-16 h-16 bg-primary p-[2px] shrink-0 relative ${settings?.heroImageUrl ? '-mt-10' : ''}`}>
                     <div style={corteAki(8)} className="w-full h-full overflow-hidden bg-black flex items-center justify-center">
                         {settings?.logoUrl ? <img src={settings.logoUrl} alt="" className="w-full h-full object-cover" /> : <RoadrunnerIcon />}
                     </div>
