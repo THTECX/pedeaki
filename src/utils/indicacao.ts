@@ -10,6 +10,8 @@ const FORMATO = /^[A-Z0-9]{3,12}$/;
 
 export const capturarRefDaUrl = (): void => {
     try {
+        // O link de cadastro de motoboy (/motoboy/cadastro?ref=) é de motoboy chamando motoboy: a página de cadastro lê sozinha.
+        if (/^\/motoboy(\/|$)/.test(window.location.pathname || '')) return;
         const ref = new URLSearchParams(window.location.search).get('ref');
         const cod = (ref || '').trim().toUpperCase();
         if (FORMATO.test(cod)) localStorage.setItem(CHAVE, JSON.stringify({ cod, em: Date.now() }));

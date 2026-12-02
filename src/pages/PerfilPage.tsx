@@ -194,6 +194,7 @@ const PerfilPage: React.FC = () => {
                                     <button type="submit" style={corte(8)} className="shrink-0 px-4 bg-[#FF6A1A] text-black text-[13px] font-bold uppercase tracking-wider active:scale-95">Continuar</button>
                                 </div>
                                 {mbErro && !mbPopup && <p className="text-[12px] font-bold text-[#FF8A7A]">{mbErro}</p>}
+                                <Link to="/motoboy/cadastro" className="text-[12px] text-[#CFC7D6]">Ainda não tenho cadastro. <span className="font-bold text-[#FF6A1A] underline">Registrar-se</span></Link>
                             </form>
 
                             <button onClick={() => navigate('/entrar')} style={corte(10)} className="mt-2.5 w-full py-3 border border-[#FF6A1A] bg-[#1A171F] text-[#F7EFE4] text-[14px] font-bold uppercase tracking-wider flex items-center justify-center gap-2 active:scale-[0.98]">

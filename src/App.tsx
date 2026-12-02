@@ -20,6 +20,8 @@ const VitrinePage = lazy(() => import('./pages/VitrinePage'));
 const PerfilPage = lazy(() => import('./pages/PerfilPage'));
 const MotoboyPage = lazy(() => import('./pages/MotoboyPage'));
 const MotoboyPerfilPage = lazy(() => import('./pages/MotoboyPerfilPage'));
+const MotoboyCadastroPage = lazy(() => import('./pages/MotoboyCadastroPage'));
+import { AvisoModoComputador } from './components/AvisoModoComputador';
 const CarteiraPage = lazy(() => import('./pages/CarteiraPage'));
 const ImpulsionarPage = lazy(() => import('./pages/ImpulsionarPage'));
 const NovaSenhaPage = lazy(() => import('./pages/NovaSenhaPage'));
@@ -184,6 +186,7 @@ const App: React.FC = () => {
 
   return (
     <ErrorBoundary>
+      <AvisoModoComputador />
       {isElectron && (
         <BootCheckModal
           isScaleEnabled={scaleConfigLocal?.isScaleEnabled}
@@ -208,6 +211,7 @@ const App: React.FC = () => {
                 <Route path="/perfil" element={<PerfilPage />} />
                 <Route path="/motoboy" element={<MotoboyPage />} />
                 <Route path="/motoboy/perfil" element={<MotoboyPerfilPage />} />
+                <Route path="/motoboy/cadastro" element={<MotoboyCadastroPage />} />
                 <Route path="/carteira" element={<CarteiraPage />} />
                 <Route path="/impulsionar" element={<ImpulsionarPage />} />
                 <Route path="/redefinir_senha" element={<NovaSenhaPage />} />

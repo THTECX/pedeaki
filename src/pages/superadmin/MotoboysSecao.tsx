@@ -5,7 +5,11 @@ import { brl, dataHora } from './util';
 import { telefoneBonito } from '../../utils/telefoneCliente';
 import { CarteiraJanela } from './CarteiraJanela';
 
-interface Motoboy { id: string; nome: string; telefone: string; wallet_id: string | null; ativo: boolean; online: boolean; online_em: string | null }
+interface Motoboy {
+    id: string; nome: string; telefone: string; wallet_id: string | null; ativo: boolean; online: boolean; online_em: string | null;
+    // SQL 30: ausentes até o SQL rodar (todo motoboy conta como aprovado)
+    aprovacao?: 'pendente' | 'aprovado' | 'recusado'; indicado_por?: string | null; origem?: 'admin' | 'app'; criado_em?: string;
+}
 interface Repasse { id: string; valor: number; status: 'pendente' | 'enviando' | 'pago'; criado_em: string; pago_em: string | null; observacao: string | null; motoboy_id: string; ultimo_erro?: string | null; tentativas?: number }
 interface Entrega { id: string; order_id: string; store_id: string; motoboy_id: string | null; status: string; frete: number; motivo: string | null; bloqueada: boolean; tentativas: number; criada_em: string }
 
@@ -22,8 +26,12 @@ export const MotoboysSecao: React.FC = () => {
     const [form, setForm] = useState({ nome: '', telefone: '', senha: '', wallet_id: '' });
 
     const carregar = useCallback(async () => {
+        const buscarMotoboys = async () => {
+            const novo = await supabase.from('motoboys_app').select('id,nome,telefone,wallet_id,ativo,online,online_em,aprovacao,indicado_por,origem,criado_em').order('nome');
+            return novo.error ? supabase.from('motoboys_app').select('id,nome,telefone,wallet_id,ativo,online,online_em').order('nome') : novo;
+        };
         const [m, r, e] = await Promise.all([
-            supabase.from('motoboys_app').select('id,nome,telefone,wallet_id,ativo,online,online_em').order('nome'),
+            buscarMotoboys(),
             supabase.from('repasses_motoboy').select('*').order('criado_em', { ascending: false }).limit(200),
             supabase.from('entregas_app').select('id,order_id,store_id,motoboy_id,status,frete,motivo,bloqueada,tentativas,criada_em').order('criada_em', { ascending: false }).limit(40),
         ]);
@@ -38,6 +46,8 @@ export const MotoboysSecao: React.FC = () => {
     const nomeMoto = (id: string | null) => motoboys.find(m => m.id === id)?.nome || '-';
     const agora = Date.now();
     const noAr = (m: Motoboy) => m.online && !!m.online_em && agora - new Date(m.online_em).getTime() < 3 * 60000;
+    const esperando = motoboys.filter(m => m.aprovacao === 'pendente');
+    const lista = motoboys.filter(m => m.aprovacao !== 'pendente');
 
     const criar = async () => {
         if (!form.nome.trim() || form.telefone.replace(/\D/g, '').length < 10 || form.senha.length < 4) { alert('Preencha o nome, o telefone com DDD e uma senha de pelo menos 4 caracteres.'); return; }
@@ -46,7 +56,23 @@ export const MotoboysSecao: React.FC = () => {
         setForm({ nome: '', telefone: '', senha: '', wallet_id: '' });
         carregar();
     };
-    const alternarAtivo = async (m: Motoboy) => { await supabase.from('motoboys_app').update({ ativo: !m.ativo, online: false }).eq('id', m.id); carregar(); };
+    // Ativar um motoboy que estava recusado ou desativado também o deixa aprovado (quando o SQL 30 já rodou)
+    const alternarAtivo = async (m: Motoboy) => {
+        const mudanca: Record<string, unknown> = { ativo: !m.ativo, online: false };
+        if (!m.ativo && m.aprovacao) mudanca.aprovacao = 'aprovado';
+        await supabase.from('motoboys_app').update(mudanca).eq('id', m.id); carregar();
+    };
+    const aprovar = async (m: Motoboy) => {
+        const { error } = await supabase.from('motoboys_app').update({ ativo: true, aprovacao: 'aprovado' }).eq('id', m.id);
+        if (error) alert('Erro: ' + error.message);
+        carregar();
+    };
+    const recusar = async (m: Motoboy) => {
+        if (!window.confirm(`Recusar o cadastro de ${m.nome}? Ele não vai conseguir entrar.`)) return;
+        const { error } = await supabase.from('motoboys_app').update({ ativo: false, online: false, aprovacao: 'recusado' }).eq('id', m.id);
+        if (error) alert('Erro: ' + error.message);
+        carregar();
+    };
     const trocarSenha = async (m: Motoboy) => {
         const nova = window.prompt(`Nova senha de ${m.nome} (mínimo 4 caracteres):`);
         if (!nova) return;
@@ -79,9 +105,27 @@ export const MotoboysSecao: React.FC = () => {
             {carteiraDe && <CarteiraJanela titulo={`Carteira: ${carteiraDe.nome}`} tipo="motoboy" id={carteiraDe.id} onFechar={() => { setCarteiraDe(null); carregar(); }} />}
             <div>
                 <h1 className="text-3xl font-bold text-white">Motoboys do Pede Aki</h1>
-                <p className="text-sm text-gray-400 mt-1">Cadastro, quem está online, entregas e repasse do frete. O motoboy entra pelo Perfil do app (Sou motoboy) com telefone e senha.</p>
+                <p className="text-sm text-gray-400 mt-1">Cadastro, quem está online, entregas e repasse do frete. O motoboy se cadastra sozinho pelo Perfil do app (Sou motoboy, Registrar-se) e entra depois que você aprovar aqui.</p>
             </div>
             {erro && <div className="rounded-lg bg-yellow-900/40 border border-yellow-700 p-3 text-sm text-yellow-200">{erro}</div>}
+
+            {esperando.length > 0 && (
+                <section className="rounded-xl border-2 border-blue-600 bg-blue-950/30 p-4 space-y-2">
+                    <h2 className="font-bold text-white">Esperando aprovação ({esperando.length})</h2>
+                    <p className="text-xs text-blue-200">Confira se o número está no grupo dos motoboys antes de aprovar. Quem não estiver no grupo, recuse.</p>
+                    {esperando.map(m => (
+                        <div key={m.id} className="flex flex-wrap items-center gap-3 rounded-lg bg-gray-800 p-3 text-sm">
+                            <span className="font-bold text-white">{m.nome}</span>
+                            <a href={`https://wa.me/55${m.telefone}`} target="_blank" rel="noreferrer" className="text-blue-300 underline">{telefoneBonito(m.telefone)}</a>
+                            {m.criado_em && <span className="text-xs text-gray-400">{dataHora(m.criado_em)}</span>}
+                            {m.indicado_por && <span className="text-xs text-gray-300">indicado por {nomeMoto(m.indicado_por)}</span>}
+                            <span className="flex-1" />
+                            <button onClick={() => aprovar(m)} className="rounded-lg bg-green-700 px-3 py-1.5 text-xs font-bold text-white hover:bg-green-600">Aprovar</button>
+                            <button onClick={() => recusar(m)} className="rounded-lg bg-gray-700 px-3 py-1.5 text-xs font-bold text-gray-200 hover:bg-red-800">Recusar</button>
+                        </div>
+                    ))}
+                </section>
+            )}
 
             <section className="rounded-xl border border-gray-700 p-4 space-y-3">
                 <h2 className="font-bold text-white">Cadastrar motoboy</h2>
@@ -95,15 +139,15 @@ export const MotoboysSecao: React.FC = () => {
             </section>
 
             <section className="space-y-2">
-                <h2 className="font-bold text-white">Motoboys ({motoboys.length})</h2>
-                {motoboys.length === 0 && <p className="text-sm text-gray-500">Nenhum motoboy cadastrado ainda.</p>}
-                {motoboys.map(m => (
+                <h2 className="font-bold text-white">Motoboys ({lista.length})</h2>
+                {lista.length === 0 && <p className="text-sm text-gray-500">Nenhum motoboy cadastrado ainda.</p>}
+                {lista.map(m => (
                     <div key={m.id} className="flex flex-wrap items-center gap-3 rounded-lg bg-gray-800 p-3 text-sm">
                         <span className={`h-2.5 w-2.5 rounded-full ${noAr(m) ? 'bg-green-400' : 'bg-gray-600'}`} />
                         <span className="font-bold text-white">{m.nome}</span>
                         <span className="text-gray-400">{telefoneBonito(m.telefone)}</span>
                         <span className="text-xs text-gray-500">{noAr(m) ? 'online agora' : 'offline'}{m.wallet_id ? ' | com carteira' : ' | sem carteira'}</span>
-                        {!m.ativo && <span className="text-xs text-red-300">desativado</span>}
+                        {!m.ativo && <span className="text-xs text-red-300">{m.aprovacao === 'recusado' ? 'recusado' : 'desativado'}</span>}
                         <span className="flex-1" />
                         <button onClick={() => setCarteiraDe(m)} className="rounded-lg bg-orange-700 px-3 py-1.5 text-xs font-bold text-white">Carteira</button>
                         <button onClick={() => trocarSenha(m)} className="rounded-lg bg-gray-700 px-3 py-1.5 text-xs font-bold text-gray-200">Trocar senha</button>
