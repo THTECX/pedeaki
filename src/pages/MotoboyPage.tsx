@@ -22,6 +22,7 @@ interface Painel { ok: boolean; erro?: string; nome: string; online: boolean; ga
 const brl = (v: number) => `R$ ${(Number(v) || 0).toFixed(2).replace('.', ',')}`;
 const hora = (iso?: string | null) => iso ? new Date(iso).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }) : '--:--';
 const maps = (texto: string) => `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${texto}, Tocantins, MG`)}`;
+const waze = (texto: string) => `https://waze.com/ul?q=${encodeURIComponent(`${texto}, Tocantins, MG`)}&navigate=yes`;
 
 const Contagem: React.FC<{ ate?: string | null; rotulo: string }> = ({ ate, rotulo }) => {
     const [, setT] = useState(0);
@@ -184,7 +185,7 @@ export const MotoboyPage: React.FC = () => {
                                 <>
                                     <p className="text-sm text-gray-700">Destino: {e.bairro || 'bairro a confirmar'}</p>
                                     <p className="text-sm text-gray-700">Retirar em: {e.loja_endereco || 'endereço da loja'}</p>
-                                    {e.loja_endereco && <a className="text-sm font-bold text-blue-700 underline" href={maps(e.loja_endereco)} target="_blank" rel="noreferrer">Abrir a loja no mapa</a>}
+                                    {e.loja_endereco && <p className="flex gap-4"><a className="text-sm font-bold text-blue-700 underline" href={maps(e.loja_endereco)} target="_blank" rel="noreferrer">Abrir a loja no mapa</a><a className="text-sm font-bold text-blue-700 underline" href={waze(e.loja_endereco)} target="_blank" rel="noreferrer">Waze</a></p>}
                                     <p className={`text-sm font-bold ${e.pronta ? 'text-green-700' : 'text-gray-600'}`}>{e.pronta ? 'Pedido pronto! Pode coletar na loja.' : `Em preparo. Pronto por volta de ${hora(e.pronto_previsto)}.`}</p>
                                     <div className="flex gap-2">
                                         <button disabled={ocupado || !e.pronta} onClick={() => window.confirm('Você está na loja e pegou o pedido? O cliente será avisado e receberá o código de entrega.') && chamar('motoboy_retirei', { p_entrega: e.id })} className={`${botao} flex-1 bg-[#F26B1D] text-[#1F1F1F]`}>{e.pronta ? 'Peguei o pedido na loja' : 'Aguardando a loja ficar pronta'}</button>
@@ -197,7 +198,7 @@ export const MotoboyPage: React.FC = () => {
                                     <p className="text-sm text-gray-700">Cliente: {e.cliente}</p>
                                     <p className="text-sm font-bold text-[#1A1A1A]">{e.endereco}</p>
                                     {e.referencia && <p className="text-sm text-gray-700">Referência: {e.referencia}</p>}
-                                    {e.endereco && <a className="text-sm font-bold text-blue-700 underline" href={maps(e.endereco.replace(/ - Bairro:/, ','))} target="_blank" rel="noreferrer">Abrir o destino no mapa</a>}
+                                    {e.endereco && <p className="flex gap-4"><a className="text-sm font-bold text-blue-700 underline" href={maps(e.endereco.replace(/ - Bairro:/, ','))} target="_blank" rel="noreferrer">Abrir o destino no mapa</a><a className="text-sm font-bold text-blue-700 underline" href={waze(e.endereco.replace(/ - Bairro:/, ','))} target="_blank" rel="noreferrer">Waze</a></p>}
                                     <div><Contagem ate={e.prazo_entregar} rotulo="Entregar" /></div>
                                     <div className="rounded-lg bg-gray-50 p-2 space-y-2">
                                         <p className="text-xs font-semibold text-gray-600">O cliente já recebeu o código no celular. Só peça o código quando entregar o pedido na mão dele.</p>
@@ -228,7 +229,7 @@ export const MotoboyPage: React.FC = () => {
                             </div>
                             <p className="text-sm text-gray-700">Destino: {e.bairro || 'bairro a confirmar'}</p>
                             <p className="text-sm text-gray-700">Retirar em: {e.loja_endereco || 'endereço da loja'}</p>
-                            {e.loja_endereco && <a className="text-sm font-bold text-blue-700 underline" href={maps(e.loja_endereco)} target="_blank" rel="noreferrer">Abrir a loja no mapa</a>}
+                            {e.loja_endereco && <p className="flex gap-4"><a className="text-sm font-bold text-blue-700 underline" href={maps(e.loja_endereco)} target="_blank" rel="noreferrer">Abrir a loja no mapa</a><a className="text-sm font-bold text-blue-700 underline" href={waze(e.loja_endereco)} target="_blank" rel="noreferrer">Waze</a></p>}
                             <p className="text-xs text-gray-500">Pedido pronto desde {hora(e.disponivel_em)}.</p>
                             <button disabled={ocupado || !painel.online} onClick={() => chamar('motoboy_aceitar', { p_entrega: e.id })} className={`${botao} w-full bg-[#F26B1D] text-[#1F1F1F]`}>Aceitar esta entrega</button>
                         </div>

@@ -1,3 +1,4 @@
+import { refGuardado, limparRef } from '../utils/indicacao';
 import { createClient } from '@supabase/supabase-js';
 import { Category, MenuItem, Addon, Order, Settings, Store, Customer, CashSession, CashTransaction, Promotion, LoyaltyRewardItem, FiscalConfig, NotaFiscal, LojaFinanceiro, PadroesPlataforma } from '../types';
 import { enviarImagem, enviarImagemComprimida, imagensR2Ativas, ErroDeCompressao, type TipoImagem } from './imagemService';
@@ -1174,6 +1175,20 @@ export const executarEfeitosDoPedidoOnline = (orderId: string, reserva?: { order
     else if (reserva) efeitosPosPedido(reserva.order, reserva.frontendOrder);
 };
 
+/**
+ * Indicação por código de motoboy (utils/indicacao.ts): depois do pedido, avisa o banco que este telefone chegou pelo
+ * código guardado no aparelho. Nunca derruba o pedido: a indicação é só um extra, qualquer erro é engolido.
+ */
+const registrarIndicacaoSeHouver = async (telefone: string | undefined, pedidoId: string | number | undefined): Promise<void> => {
+    const cod = refGuardado();
+    if (!cod || !telefone) return;
+    try {
+        const { data, error } = await supabase.rpc('registrar_indicacao', { p_codigo: cod, p_telefone: telefone, p_pedido: pedidoId ? String(pedidoId) : null });
+        // Sem rede ou sem o SQL 29: tenta de novo no próximo pedido. Qualquer resposta do banco (aceitou ou recusou) encerra.
+        if (!error && data) limparRef();
+    } catch { /* tudo bem */ }
+};
+
 export const createOrder = async (order: any, opcoes?: { online?: boolean }) => {
     const dbOrder = mapOrderToDB(order);
     
@@ -1217,6 +1232,7 @@ export const createOrder = async (order: any, opcoes?: { online?: boolean }) => 
     }
 
     const frontendOrder = mapOrderFromDB(data);
+    if (doSite) void registrarIndicacaoSeHouver(dbOrder.phone, frontendOrder.id);
 
     const efeitosDoPedido = () => efeitosPosPedido(order, frontendOrder);
     if (opcoes?.online && frontendOrder.id) { efeitosDoPedidoOnline.set(String(frontendOrder.id), efeitosDoPedido); return frontendOrder; }

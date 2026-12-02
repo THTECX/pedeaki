@@ -5,6 +5,7 @@ import { lerTokenMotoboy, guardarTokenMotoboy } from '../utils/motoboySessao';
 import { supabase } from '../services/supabaseService';
 import { CarteiraPainel } from '../components/CarteiraPainel';
 import { telefoneBonito } from '../utils/telefoneCliente';
+import { MetaDaSemana, CartaoDeIndicacao } from '../components/MotoboyMetaEIndicacao';
 
 /**
  * Perfil do motoboy (/motoboy/perfil): a primeira tela depois do login. Daqui ele vai para a Central de entregas,
@@ -15,6 +16,8 @@ interface ItemHistorico { id: string; valor: number; status: 'pendente' | 'envia
 interface Perfil {
     ok: boolean; erro?: string; nome: string; telefone: string; online: boolean; tem_carteira: boolean;
     hoje: number; semana: number; mes: number; entregas_mes: number; a_enviar: number; historico: ItemHistorico[];
+    // SQL 29: ausentes até o SQL rodar (a tela esconde os dois cartões)
+    codigo?: string | null; indicados?: number; entregas_semana?: number;
 }
 
 const brl = (v: number) => `R$ ${(Number(v) || 0).toFixed(2).replace('.', ',')}`;
@@ -76,6 +79,7 @@ const MotoboyPerfilPage = () => {
                         <div className="rounded-xl bg-white p-3"><p className="text-[11px] font-bold uppercase text-gray-500">Mês</p><p className="text-lg font-bold">{brl(perfil.mes)}</p><p className="text-[11px] text-gray-500">{perfil.entregas_mes} entrega(s)</p></div>
                     </div>
                 )}
+                {perfil && perfil.entregas_semana !== undefined && <MetaDaSemana entregas={perfil.entregas_semana} />}
                 {perfil && perfil.a_enviar > 0 && (
                     <p className="rounded-lg bg-amber-50 p-3 text-sm text-amber-900">{brl(perfil.a_enviar)} a enviar para a sua carteira{perfil.tem_carteira ? ' (sai sozinho em instantes).' : '. Crie a sua carteira para receber direto.'}</p>
                 )}
@@ -104,6 +108,8 @@ const MotoboyPerfilPage = () => {
                         ))}
                     </section>
                 )}
+
+                {aba === 'inicio' && perfil && perfil.codigo && <CartaoDeIndicacao codigo={perfil.codigo} nome={perfil.nome} indicados={perfil.indicados || 0} />}
 
                 {aba === 'inicio' && perfil && !perfil.tem_carteira && (
                     <button onClick={() => setAba('carteira')} className="w-full rounded-xl border-2 border-dashed border-[#F26B1D] bg-white p-4 text-left text-sm text-gray-800">
