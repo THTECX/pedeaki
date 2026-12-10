@@ -20,6 +20,8 @@ const VitrinePage = lazy(() => import('./pages/VitrinePage'));
 const PerfilPage = lazy(() => import('./pages/PerfilPage'));
 const MotoboyPage = lazy(() => import('./pages/MotoboyPage'));
 const MotoboyPerfilPage = lazy(() => import('./pages/MotoboyPerfilPage'));
+const QrMotoboyPage = lazy(() => import('./pages/QrMotoboyPage'));
+const ReceberPage = lazy(() => import('./pages/ReceberPage'));
 const MotoboyCadastroPage = lazy(() => import('./pages/MotoboyCadastroPage'));
 import { AvisoModoComputador } from './components/AvisoModoComputador';
 const CarteiraPage = lazy(() => import('./pages/CarteiraPage'));
@@ -212,6 +214,9 @@ const App: React.FC = () => {
                 <Route path="/motoboy" element={<MotoboyPage />} />
                 <Route path="/motoboy/perfil" element={<MotoboyPerfilPage />} />
                 <Route path="/motoboy/cadastro" element={<MotoboyCadastroPage />} />
+                <Route path="/r/:token" element={<QrMotoboyPage tipo="retirada" />} />
+                <Route path="/e/:token" element={<QrMotoboyPage tipo="entrega" />} />
+                <Route path="/receber/:token" element={<ReceberPage />} />
                 <Route path="/carteira" element={<CarteiraPage />} />
                 <Route path="/impulsionar" element={<ImpulsionarPage />} />
                 <Route path="/redefinir_senha" element={<NovaSenhaPage />} />

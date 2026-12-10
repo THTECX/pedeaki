@@ -5,6 +5,9 @@ import { testarSirene, VOLUME_PADRAO } from '../services/sireneService';
 import { usarAlertaDePedidoNovo, pedirPermissaoDeNotificacao } from '../services/alertaPedidoNovo';
 import { ativarPush, renovarPushSeJaAtivo } from '../services/pushLojista';
 import { useStore } from '../contexts/StoreContext';
+import { supabase } from '../services/supabaseService';
+import { QrImagem } from './QrImagem';
+import { linkRetirada } from '../utils/qrEntrega';
 
 /**
  * Pedidos para o celular (30/10/2026), pensada para a loja de comissão: sem PC, sem impressora.
@@ -76,6 +79,13 @@ export const PedidosCelular: React.FC<Props> = ({ pedidos, onAvancar, onCancelar
     const [motivo, setMotivo] = useState(MOTIVOS[0]);
     const [detalhe, setDetalhe] = useState('');
     const [somTestado, setSomTestado] = useState(false);
+    const [qr, setQr] = useState<{ numero: number | string; link: string } | null>(null);
+    // para a loja sem impressora: o motoboy le o QR da retirada na tela
+    const mostrarQr = async (o: Order) => {
+        const { data, error } = await supabase.rpc('lojista_qr_retirada', { p_order: String(o.id) });
+        if (error || !data) { alert('Não foi possível gerar o QR agora. O motoboy pode tocar em Peguei o pedido.'); return; }
+        setQr({ numero: o.dailyOrderNumber || '', link: linkRetirada(String(data)) });
+    };
     const { currentStore } = useStore();
     const [push, setPush] = useState<{ ligado: boolean; aviso?: string }>({ ligado: false });
     const [dicaFechada, setDicaFechada] = useState(() => { try { return localStorage.getItem('pedidos_dica_pwa') === '1'; } catch (_) { return false; } });
@@ -242,6 +252,7 @@ export const PedidosCelular: React.FC<Props> = ({ pedidos, onAvancar, onCancelar
                                     {entregaApp === 'efetivada' && <p className="rounded-lg bg-blue-50 dark:bg-blue-900/20 px-3 py-2 text-xs text-blue-900 dark:text-blue-200">Entrega pelo motoboy do Pede Aki. Quando o pedido estiver pronto, toque em Pronto: o motoboy é avisado para coletar.</p>}
                                     {entregaApp === 'aceita' && !ext?.pronta_em && <p className="rounded-lg bg-blue-50 dark:bg-blue-900/20 px-3 py-2 text-xs text-blue-900 dark:text-blue-200">{ext?.motoboy || 'Um motoboy'} aceitou a entrega e está a caminho. Quando o pedido estiver pronto, toque em Pronto.</p>}
                                     {entregaApp === 'aceita' && ext?.pronta_em && <p className="rounded-lg bg-amber-50 dark:bg-amber-900/20 px-3 py-2 text-xs text-amber-900 dark:text-amber-200">Pedido pronto. Aguardando {ext?.motoboy || 'o motoboy'} coletar.</p>}
+                                    {entregaApp === 'aceita' && ext?.pronta_em && <button onClick={() => void mostrarQr(o)} className="w-full rounded-xl bg-gray-900 dark:bg-gray-600 text-white font-bold text-sm py-3">Mostrar o QR da retirada ao motoboy</button>}
                                     {entregaApp === 'disponivel' && <p className="rounded-lg bg-amber-50 dark:bg-amber-900/20 px-3 py-2 text-xs text-amber-900 dark:text-amber-200">Pedido na fila de coleta. Aguardando um motoboy aceitar{esperaMotoboy > 0 ? ` (${esperaMotoboy} min)` : ''}.</p>}
                                     {entregaApp === 'retirada' && <p className="rounded-lg bg-green-50 dark:bg-green-900/20 px-3 py-2 text-xs text-green-900 dark:text-green-200">Coletado{ext?.motoboy ? ` por ${ext.motoboy}` : ''}. A entrega segue com o motoboy.</p>}
                                     <div className="flex gap-2">
@@ -265,6 +276,17 @@ export const PedidosCelular: React.FC<Props> = ({ pedidos, onAvancar, onCancelar
                             </article>
                         );
                     })}
+                </div>
+            )}
+
+            {qr && (
+                <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4" onClick={() => setQr(null)}>
+                    <div className="w-full max-w-xs rounded-2xl bg-white p-5 text-center space-y-3" onClick={e => e.stopPropagation()}>
+                        <p className="font-black text-gray-900">Retirada do pedido #{qr.numero}</p>
+                        <QrImagem texto={qr.link} />
+                        <p className="text-sm text-gray-600">O motoboy toca em Ler o QR do cupom e aponta para a tela.</p>
+                        <button onClick={() => setQr(null)} className="w-full rounded-xl bg-gray-200 py-3 font-bold text-gray-800">Fechar</button>
+                    </div>
                 </div>
             )}
 

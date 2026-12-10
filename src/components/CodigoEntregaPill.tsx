@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
 import { Star } from 'lucide-react';
 import { supabase } from '../services/supabaseService';
+import { QrDaEntrega } from './QrDaEntrega';
+import { linkRecebedor } from '../utils/qrEntrega';
 
 /**
  * Andamento e codigo de entrega do cliente. Aparece depois que o PIX confirma, em pedido de Entrega feita pelo motoboy do Pede Aki, e
@@ -14,7 +16,7 @@ export const guardarPedidoAtivo = (p: PedidoAtivo) => { try { localStorage.setIt
 const limpar = () => { try { localStorage.removeItem(CHAVE); } catch { /* tudo bem */ } };
 const ler = (): PedidoAtivo | null => { try { const b = localStorage.getItem(CHAVE); return b ? JSON.parse(b) as PedidoAtivo : null; } catch { return null; } };
 
-interface Info { tem_entrega: boolean; status?: string; codigo?: string | null; motoboy?: string | null; bloqueada?: boolean; pronta?: boolean; avaliada?: boolean }
+interface Info { tem_entrega: boolean; status?: string; codigo?: string | null; motoboy?: string | null; bloqueada?: boolean; pronta?: boolean; avaliada?: boolean; qr?: boolean; recebedor?: string | null }
 const TEXTO: Record<string, string> = {
     prevista: 'Pagamento recebido. Aguardando a loja aceitar o pedido.',
     efetivada: 'A loja aceitou e está preparando o seu pedido.',
@@ -58,11 +60,41 @@ const Avaliar = ({ pedido, motoboy, fechar }: { pedido: PedidoAtivo; motoboy?: s
     );
 };
 
+// Quem comprou manda para quem vai receber um link com o codigo e o QR (SQL 33).
+const OutraPessoa = ({ pedido, nomeSalvo }: { pedido: PedidoAtivo; nomeSalvo?: string | null }) => {
+    const [aberto, setAberto] = useState(false);
+    const [nome, setNome] = useState(nomeSalvo || '');
+    const [link, setLink] = useState('');
+    const [erro, setErro] = useState('');
+    const gerar = async () => {
+        setErro('');
+        const { data, error } = await supabase.rpc('cliente_link_recebedor', { p_order: pedido.orderId, p_phone: pedido.phone, p_nome: nome });
+        if (error || !data?.ok) { setErro(data?.erro || 'Sem conexão. Tente de novo.'); return; }
+        setLink(linkRecebedor(data.link));
+    };
+    if (!aberto) return <button type="button" onClick={() => setAberto(true)} className="mt-2 w-full text-center text-xs font-bold underline">Outra pessoa vai receber?</button>;
+    const mensagem = `Oi${nome ? `, ${nome}` : ''}! Tem um pedido para você receber. O código para o motoboy aparece neste link: ${link}`;
+    return (
+        <div className="mt-2 space-y-2">
+            {link ? (
+                <a href={`https://wa.me/?text=${encodeURIComponent(mensagem)}`} target="_blank" rel="noreferrer" className="block rounded-lg bg-green-600 p-2 text-center text-sm font-bold text-white">Enviar pelo WhatsApp</a>
+            ) : (
+                <>
+                    <input value={nome} onChange={e => setNome(e.target.value)} maxLength={60} placeholder="Nome de quem vai receber" className="w-full rounded-lg border border-gray-300 bg-white p-2 text-sm text-gray-900" />
+                    <button type="button" onClick={gerar} className="w-full rounded-lg bg-primary p-2 text-sm font-bold text-background">Gerar o link</button>
+                </>
+            )}
+            {erro && <p className="text-center text-xs font-bold text-red-600">{erro}</p>}
+        </div>
+    );
+};
+
 /** Sem storeId (tela de Perfil) mostra so o pedido de avaliacao, de qualquer loja. */
 export const CodigoEntregaPill = ({ storeId }: { storeId?: string }) => {
     const [pedido, setPedido] = useState<PedidoAtivo | null>(() => { const p = ler(); return p && (!storeId || p.storeId === storeId) ? p : null; });
     const [info, setInfo] = useState<Info | null>(null);
     const [aberto, setAberto] = useState(true);
+    const [verQr, setVerQr] = useState(false);
 
     useEffect(() => {
         // outro pedido pode ter sido guardado depois (acabou de pagar): confere a cada ciclo
@@ -95,6 +127,7 @@ export const CodigoEntregaPill = ({ storeId }: { storeId?: string }) => {
                 <p className="text-xs font-bold uppercase tracking-wide text-text-dark">Seu pedido</p>
                 <p className="text-sm font-semibold">{info.status === 'aceita' && info.pronta ? 'Pedido pronto, aguardando o motoboy coletar.' : (TEXTO[info.status || ''] || 'Pedido em andamento.')}</p>
                 <p className="text-xs text-text-dark">O código para o motoboy aparece aqui quando ele coletar o pedido na loja.</p>
+                {info.qr && <OutraPessoa key={pedido.orderId} pedido={pedido} nomeSalvo={info.recebedor} />}
             </div>
         );
     }
@@ -102,7 +135,7 @@ export const CodigoEntregaPill = ({ storeId }: { storeId?: string }) => {
         return <button onClick={() => setAberto(true)} className="fixed bottom-4 right-4 z-[64] rounded-full bg-primary px-4 py-2 text-sm font-bold text-background shadow-lg">Código de entrega</button>;
     }
     return (
-        <div className="fixed bottom-4 left-1/2 z-[64] w-[92%] max-w-sm -translate-x-1/2 rounded-2xl border-2 border-primary bg-surface p-4 text-text-light shadow-2xl">
+        <div className="fixed bottom-4 left-1/2 z-[64] w-[92%] max-w-sm -translate-x-1/2 rounded-2xl border-2 border-primary bg-surface p-4 text-text-light shadow-2xl max-h-[85vh] overflow-y-auto">
             <div className="flex items-start justify-between gap-2">
                 <p className="text-xs font-bold uppercase tracking-wide text-text-dark">Seu código de entrega</p>
                 <button onClick={() => setAberto(false)} className="text-xs text-text-dark underline">minimizar</button>
@@ -110,6 +143,16 @@ export const CodigoEntregaPill = ({ storeId }: { storeId?: string }) => {
             <p className="my-1 text-center text-4xl font-black tracking-[0.3em] text-primary">{info.codigo}</p>
             <p className="text-center text-xs font-semibold">Só passe este código ao motoboy quando receber o pedido na sua mão.</p>
             <p className="mt-2 text-center text-xs text-text-dark">{info.bloqueada ? 'Código bloqueado. O suporte do Pede Aki vai gerar um novo.' : (TEXTO[info.status || ''] || '')}{info.motoboy ? ` Motoboy: ${info.motoboy}.` : ''}</p>
+            {info.qr && (
+                <>
+                    <div className="mt-2">
+                        {verQr
+                            ? <QrDaEntrega buscar={() => supabase.rpc('cliente_qr_entrega', { p_order: pedido.orderId, p_phone: pedido.phone })} />
+                            : <button type="button" onClick={() => setVerQr(true)} className="w-full rounded-lg bg-primary p-2 text-sm font-bold text-background">Mostrar QR para o motoboy</button>}
+                    </div>
+                    <OutraPessoa key={pedido.orderId} pedido={pedido} nomeSalvo={info.recebedor} />
+                </>
+            )}
         </div>
     );
 };

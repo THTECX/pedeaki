@@ -3,6 +3,8 @@ import { Navigate, useNavigate } from 'react-router-dom';
 import { lerTokenMotoboy as lerToken, guardarTokenMotoboy as guardarToken } from '../utils/motoboySessao';
 import { supabase } from '../services/supabaseService';
 import { ativarPushMotoboy, renovarPushMotoboySeAtivo } from '../services/pushMotoboy';
+import { LeitorQr } from '../components/LeitorQr';
+import { lerLink, posicaoAtual } from '../utils/qrEntrega';
 
 /**
  * Central do motoboy do Pede Aki (/motoboy). Login por telefone e senha (cadastro feito pelo administrador).
@@ -41,6 +43,9 @@ export const MotoboyPage: React.FC = () => {
     const [painel, setPainel] = useState<Painel | null>(null);
     const [codigos, setCodigos] = useState<Record<string, string>>({});
     const [ocupado, setOcupado] = useState(false);
+    const [lendo, setLendo] = useState(false);
+    // SQL 33: sem ele a funcao nao existe e o leitor de QR nao aparece
+    const [recebedores, setRecebedores] = useState<Record<string, string> | null>(null);
     const [aviso, setAviso] = useState<{ ligado: boolean; motivo?: string }>({ ligado: false });
     const vistas = useRef<Set<string>>(new Set());
     const prontasVistas = useRef<Set<string>>(new Set());
@@ -73,6 +78,8 @@ export const MotoboyPage: React.FC = () => {
         if (!primeira.current && (novas.length > 0 || prontasNovas.length > 0) && p.online) apitar();
         primeira.current = false;
         setPainel(p);
+        const x = await supabase.rpc('motoboy_extras', { p_token: token });
+        if (x.data?.ok) setRecebedores(x.data.recebedores || {});
     }, [token]);
 
     useEffect(() => {
@@ -119,6 +126,14 @@ export const MotoboyPage: React.FC = () => {
         const r = await chamar('motoboy_entregar', { p_entrega: e.id, p_codigo: codigo });
         if (r?.ok) { alert(`Entrega confirmada! Você ganhou ${brl(r.ganho)}.`); setCodigos({ ...codigos, [e.id]: '' }); }
         else if (r && !r.ok && r.restantes !== undefined && !r.bloqueada) alert(`Código incorreto. Restam ${r.restantes} tentativa(s).`);
+    };
+    const leu = async (texto: string) => {
+        setLendo(false);
+        const qr = lerLink(texto);
+        if (!qr) { alert('Este não é um QR de entrega do Pede Aki.'); return; }
+        const gps = await posicaoAtual();
+        const r = await chamar(qr.tipo === 'retirada' ? 'motoboy_ler_retirada' : 'motoboy_ler_entrega', { p_qr: qr.token, p_gps: gps });
+        if (r?.ok) alert(qr.tipo === 'retirada' ? 'Retirada confirmada. Boa entrega!' : `Entrega confirmada! Você ganhou ${brl(r.ganho)}.`);
     };
     const frustrada = async (e: Entrega) => {
         const motivo = window.prompt('O que aconteceu? (cliente não atende, recusou, endereço não existe...)');
@@ -181,8 +196,12 @@ export const MotoboyPage: React.FC = () => {
                                 <p className="font-bold text-[#1A1A1A]">{e.loja}</p>
                                 <p className="text-lg font-bold text-[#D1560F]">{brl(e.frete)}</p>
                             </div>
+                            {recebedores && recebedores[e.id] !== undefined && (
+                                <p className="rounded-lg bg-blue-50 p-2 text-sm font-bold text-blue-900">Outra pessoa vai receber{recebedores[e.id] ? `: ${recebedores[e.id]}` : ''}. Ela tem o código.</p>
+                            )}
                             {e.status === 'aceita' && (
                                 <>
+                                    {recebedores && e.pronta && <button disabled={ocupado} onClick={() => setLendo(true)} className={`${botao} w-full bg-[#1F1F1F] text-white`}>Ler o QR do cupom</button>}
                                     <p className="text-sm text-gray-700">Destino: {e.bairro || 'bairro a confirmar'}</p>
                                     <p className="text-sm text-gray-700">Retirar em: {e.loja_endereco || 'endereço da loja'}</p>
                                     {e.loja_endereco && <p className="flex gap-4"><a className="text-sm font-bold text-blue-700 underline" href={maps(e.loja_endereco)} target="_blank" rel="noreferrer">Abrir a loja no mapa</a><a className="text-sm font-bold text-blue-700 underline" href={waze(e.loja_endereco)} target="_blank" rel="noreferrer">Waze</a></p>}
@@ -201,7 +220,9 @@ export const MotoboyPage: React.FC = () => {
                                     {e.endereco && <p className="flex gap-4"><a className="text-sm font-bold text-blue-700 underline" href={maps(e.endereco.replace(/ - Bairro:/, ','))} target="_blank" rel="noreferrer">Abrir o destino no mapa</a><a className="text-sm font-bold text-blue-700 underline" href={waze(e.endereco.replace(/ - Bairro:/, ','))} target="_blank" rel="noreferrer">Waze</a></p>}
                                     <div><Contagem ate={e.prazo_entregar} rotulo="Entregar" /></div>
                                     <div className="rounded-lg bg-gray-50 p-2 space-y-2">
-                                        <p className="text-xs font-semibold text-gray-600">O cliente já recebeu o código no celular. Só peça o código quando entregar o pedido na mão dele.</p>
+                                        <p className="text-sm font-bold text-green-700">Já pago pelo aplicativo. Não cobre nada.</p>
+                                        <p className="text-xs font-semibold text-gray-600">Só peça o código ou o QR quando entregar o pedido na mão de quem vai receber.</p>
+                                        {recebedores && <button disabled={ocupado || !!e.bloqueada} onClick={() => setLendo(true)} className={`${botao} w-full bg-[#1F1F1F] text-white`}>Ler o QR de quem recebe</button>}
                                         <div className="flex gap-2">
                                             <input value={codigos[e.id] || ''} onChange={ev => setCodigos({ ...codigos, [e.id]: ev.target.value.replace(/\D/g, '').slice(0, 4) })} inputMode="numeric" placeholder="Código do cliente" className="w-full rounded-lg border border-gray-300 p-2.5 text-center text-lg tracking-widest bg-white text-[#1A1A1A] placeholder:text-gray-400" disabled={!!e.bloqueada} />
                                             <button disabled={ocupado || !!e.bloqueada} onClick={() => entregar(e)} className={`${botao} bg-green-700 text-white`}>Entregar</button>
@@ -263,6 +284,7 @@ export const MotoboyPage: React.FC = () => {
 
                 <button onClick={sair} className="w-full text-center text-sm text-gray-500 underline">Sair</button>
             </main>
+            {lendo && <LeitorQr onLer={leu} onFechar={() => setLendo(false)} />}
         </div>
     );
 };

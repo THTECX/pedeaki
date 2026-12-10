@@ -1412,8 +1412,19 @@ const AdminPage = () => {
             const currentSettings = settingsRef.current;
             
             // Pass the items as they are. The printerService will filter for production receipts.
+            // QR da retirada para o motoboy do Pede Aki (SQL 33). Sem entrega pelo app, sem o SQL ou sem resposta, imprime sem QR.
+            let qrRetirada: string | undefined;
+            if (order.orderType === 'Entrega') {
+                const resposta: any = await Promise.race([
+                    Promise.resolve(supabase.rpc('lojista_qr_retirada', { p_order: String(order.id) })).catch(() => null),
+                    new Promise(r => setTimeout(() => r(null), 3000)),
+                ]);
+                if (typeof resposta?.data === 'string') qrRetirada = resposta.data;
+            }
+
             const success = await printOrder({
                 ...order,
+                qrRetirada,
                 comboPrice: currentSettings?.comboPrice,
                 settings: currentSettings
             } as any, force);

@@ -3,6 +3,7 @@ import { estacaoDeveImprimir, aplicarEstacao, estacaoAtiva } from './estacaoServ
 import { nomeDaLoja, MARCA } from './marcaService';
 import { memoriaDasVias } from './viasImpressas';
 import { consultarVigia, urlDeImpressao } from './agenteImpressao';
+import { qrEscPos, linkRetirada } from '../utils/qrEntrega';
 
 class PrinterService {
   private static processedOrderIds = new Set<string>();
@@ -79,7 +80,7 @@ class PrinterService {
     `;
   }
 
-  generateReceiptText(order: Order, settings?: any, itemsOverride?: any[], titleOverride?: string, bottomPadding = 2): string {
+  generateReceiptText(order: Order, settings?: any, itemsOverride?: any[], titleOverride?: string, bottomPadding = 2, rodape = ''): string {
     const paperWidth = settings?.printerPaperWidth || '58mm';
     const WIDTH = paperWidth === '80mm' ? 48 : 30; // 30 is safer for all 58mm printers
     const isCompat = settings?.printerCompatibilityMode || false;
@@ -290,6 +291,7 @@ class PrinterService {
     content += center(BOLD + this.normalizeText(MARCA.produto).toUpperCase() + RESET) + "\n";
     content += center(MARCA.site.toUpperCase()) + "\n";
     
+    content += rodape;
     // Final Feed (Customizable padding)
     content += "\n".repeat(bottomPadding);
 
@@ -400,11 +402,18 @@ class PrinterService {
       const memoria = memoriaDasVias(order.id, force);
       const falhas: string[] = [];
       const pendentes: Promise<void>[] = [];
-      const enviar = (via: string, content: string, config: any) => {
+      // QR da retirada vai no cupom que sai com a sacola: o do motoboy se houver impressora dele, senao o principal.
+      // Fica fora da memoria das vias para uma falha ao buscar o QR nao repetir o cupom.
+      const token = (order as any).qrRetirada as string | undefined;
+      const rodapeQr = (papel: any) => token
+          ? `\n   QR DO MOTOBOY: ler ao pegar\n${qrEscPos(linkRetirada(token), papel === '80mm' ? '80mm' : '58mm')}\n`
+          : '';
+      const temViaMotoboy = !!(settings?.courierPrinter || '').trim();
+      const enviar = (via: string, content: string, config: any, comQr = content) => {
           const marca = memoria.preparar(via, content);
           if (marca.jaSaiu) return;
           pendentes.push(
-              this.printSilently(html, content, { ...config, jobId: marca.jobId })
+              this.printSilently(html, comQr, { ...config, jobId: marca.jobId })
                   .then(() => marca.saiu())
                   .catch((e: any) => { falhas.push(`${via}: ${e?.message || e}`); })
           );
@@ -414,7 +423,8 @@ class PrinterService {
       const primaryPrinter = (settings?.preferredPrinter || '').trim();
       const skipPrimary = (order as any).skipPrimary || (order.observation && order.observation.includes('[SO_COZINHA]')) || order.origin === 'WAITER_KITCHEN';
       if (!skipPrimary) {
-          enviar('VIA PRINCIPAL', this.generateReceiptText(order, settings, itemsToPrint, "VIA PRINCIPAL", 1), { ...settings, isPrimary: true });
+          enviar('VIA PRINCIPAL', this.generateReceiptText(order, settings, itemsToPrint, "VIA PRINCIPAL", 1), { ...settings, isPrimary: true },
+              this.generateReceiptText(order, settings, itemsToPrint, "VIA PRINCIPAL", 1, temViaMotoboy ? '' : rodapeQr(settings?.printerPaperWidth)));
       }
 
       // 2. Kitchen Receipt (Produção). Pedido "só cozinha" em loja sem impressora de cozinha nem de bar
@@ -451,7 +461,7 @@ class PrinterService {
               preferredPrinter: courierPrinter,
               printerPaperWidth: settings.courierPrinterPaperWidth || '58mm',
               isPrimary: false
-          });
+          }, this.generateReceiptText(order, settings, itemsToPrint, "VIA MOTOBOY", 5, rodapeQr(settings?.courierPrinterPaperWidth)));
       }
 
       await Promise.all(pendentes);

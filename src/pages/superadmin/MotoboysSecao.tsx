@@ -11,7 +11,7 @@ interface Motoboy {
     aprovacao?: 'pendente' | 'aprovado' | 'recusado'; indicado_por?: string | null; origem?: 'admin' | 'app'; criado_em?: string;
 }
 interface Repasse { id: string; valor: number; status: 'pendente' | 'enviando' | 'pago'; criado_em: string; pago_em: string | null; observacao: string | null; motoboy_id: string; ultimo_erro?: string | null; tentativas?: number }
-interface Entrega { id: string; order_id: string; store_id: string; motoboy_id: string | null; status: string; frete: number; motivo: string | null; bloqueada: boolean; tentativas: number; criada_em: string }
+interface Entrega { id: string; order_id: string; store_id: string; motoboy_id: string | null; status: string; frete: number; motivo: string | null; bloqueada: boolean; tentativas: number; criada_em: string; retirada_metodo?: string | null; entrega_metodo?: string | null; recebedor_nome?: string | null }
 
 interface Nota { id: string; motoboy_id: string; nota: number; nota_comentario: string | null; avaliada_em: string }
 
@@ -36,7 +36,8 @@ export const MotoboysSecao: React.FC = () => {
         const [m, r, e, n] = await Promise.all([
             buscarMotoboys(),
             supabase.from('repasses_motoboy').select('*').order('criado_em', { ascending: false }).limit(200),
-            supabase.from('entregas_app').select('id,order_id,store_id,motoboy_id,status,frete,motivo,bloqueada,tentativas,criada_em').order('criada_em', { ascending: false }).limit(40),
+            // '*' traz as colunas do SQL 33 quando existirem
+            supabase.from('entregas_app').select('*').order('criada_em', { ascending: false }).limit(40),
             // sem o SQL 32 a consulta da erro e a nota apenas nao aparece
             supabase.from('entregas_app').select('id,motoboy_id,nota,nota_comentario,avaliada_em').not('nota', 'is', null).order('avaliada_em', { ascending: false }).limit(1000),
         ]);
@@ -219,6 +220,9 @@ export const MotoboysSecao: React.FC = () => {
                         <span className="text-gray-400">{brl(Number(e.frete))}</span>
                         <span className="text-gray-500">{nomeMoto(e.motoboy_id)}</span>
                         <span className="text-xs text-gray-600">{dataHora(e.criada_em)}</span>
+                        {e.retirada_metodo === 'qr' && <span className="text-xs text-green-300">retirada por QR</span>}
+                        {e.status === 'entregue' && <span className="text-xs text-green-300">{e.entrega_metodo === 'qr' ? 'entrega por QR' : 'entrega por código'}</span>}
+                        {e.recebedor_nome && <span className="text-xs text-blue-300">recebe: {e.recebedor_nome}</span>}
                         {e.bloqueada && <span className="text-xs text-red-300 font-bold">código bloqueado</span>}
                         {e.motivo && <span className="text-xs text-gray-500">{e.motivo}</span>}
                         <span className="flex-1" />
