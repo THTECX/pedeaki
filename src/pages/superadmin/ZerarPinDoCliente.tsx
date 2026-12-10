@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { supabase } from '../../services/supabaseService';
 
-/** Cliente esqueceu o PIN (SQL 35): apaga, e ele cria outro pelo Perfil. Confirme antes que é a própria pessoa. */
+/** PIN do cliente (SQL 37): apaga o PIN e as sessões dele; ele cria outro pelo Perfil. Confirme antes que é a própria pessoa. */
 export const ZerarPinDoCliente = () => {
     const [telefone, setTelefone] = useState('');
     const [resposta, setResposta] = useState('');
@@ -10,7 +10,7 @@ export const ZerarPinDoCliente = () => {
         e.preventDefault();
         if (!window.confirm(`Apagar o PIN do telefone ${telefone}? Confirme antes que é a própria pessoa pedindo.`)) return;
         const { data, error } = await supabase.rpc('apagar_pin_cliente', { p_phone: telefone });
-        setResposta(error ? 'Não deu certo. O SQL 35 já foi rodado?' : data ? 'PIN apagado. O cliente já pode criar outro.' : 'Esse telefone não tem PIN.');
+        setResposta(error ? 'Não deu certo. O SQL 37 já foi rodado?' : data ? 'PIN apagado. O cliente já pode criar outro.' : 'Esse telefone não tem PIN.');
         if (!error) setTelefone('');
     };
 

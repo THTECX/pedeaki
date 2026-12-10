@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { nomeDaLoja } from '../services/marcaService';
 import { useStore } from '../contexts/StoreContext';
 import LoyaltyProfileModal from '../components/LoyaltyProfileModal';
+import { ConviteCadastro } from '../components/ConviteCadastro';
 import { 
     Category, MenuItem, Addon, Order, Settings, Customer, Promotion,
     OrderType, PaymentMethod, CartItem, DeliveryZone 
@@ -3080,6 +3081,7 @@ const CustomerPage: React.FC<{ pedeAki?: boolean }> = ({ pedeAki = false }) => {
             <main className={pedeAki ? 'pb-44 relative z-0 overflow-x-clip w-full max-w-full' : 'pb-32 px-4 relative z-0 overflow-x-hidden w-full max-w-full'}>
                 {pedeAki && !searchTerm && <PedeAkiInfoLoja settings={settings} loja={currentStore} aberta={isStoreOpen} mensagem={statusMessage} />}
                 {pedeAki && <DiscountBanner settings={settings} />}
+                {pedeAki && <ConviteCadastro />}
                 {pedeAki && <PedeAkiBusca value={searchTerm} onChange={setSearchTerm} />}
                 {pedeAki && !searchTerm && <CategoryNav categories={menu.categories} pedeAki />}
                 {promotions.length > 0 && !searchTerm && (

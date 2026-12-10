@@ -11,7 +11,8 @@ import { InstalarApp } from '../components/InstalarApp';
 import { lerTokenMotoboy, guardarTokenMotoboy } from '../utils/motoboySessao';
 import { CodigoEntregaPill } from '../components/CodigoEntregaPill';
 import { ConviteDoCliente } from '../components/ConviteDoCliente';
-import { PinDoCliente } from '../components/PinDoCliente';
+import { LoginDoCliente } from '../components/LoginDoCliente';
+import { lerSessaoCliente, guardarSessaoCliente } from '../utils/sessaoCliente';
 
 // Perfil do cliente, pensado para caber numa tela de celular sem rolar: quem sou, meu endereco, meu ultimo pedido (pedir de novo),
 // minha fidelidade e o botao "Lojas" (todas as lojas abertas agora, sem categoria). Entra so com o telefone, sem validacao
@@ -65,9 +66,28 @@ const PerfilPage: React.FC = () => {
         return () => { document.head.removeChild(l); };
     }, []);
 
+    // SQL 37: com o cadastro por WhatsApp ligado, o perfil so abre com o PIN. Desligado (ou sem o SQL), abre so com o telefone.
+    const [acesso, setAcesso] = useState<'conferindo' | 'livre' | 'login' | 'trocar'>('conferindo');
+    const [temConta, setTemConta] = useState(false);
+    const [contato, setContato] = useState<{ suporte: string | null; cadastro_ligado: boolean } | null>(null);
+    useEffect(() => { void supabase.rpc('pede_aki_contato').then(({ data }) => setContato(data || null)); }, []);
+    useEffect(() => {
+        setAcesso('conferindo');
+        if (!telefone) return;
+        let vivo = true;
+        void supabase.rpc('login_situacao', { p_phone: telefone }).then(({ data, error }) => {
+            if (!vivo) return;
+            if (error || !data?.pronto || data.logado) { setAcesso('livre'); return; }
+            guardarSessaoCliente('');
+            setTemConta(!!data.tem_conta);
+            setAcesso('login');
+        });
+        return () => { vivo = false; };
+    }, [telefone]);
+
     // Com o telefone salvo, busca o que o cliente tem em cada loja (so leitura) e fica com o que importa: dados, pontos e o ultimo pedido
     useEffect(() => {
-        if (!telefone) { setNome(''); setEndereco(''); setPontos(null); setUltimo(undefined); return; }
+        if (!telefone || acesso === 'conferindo' || acesso === 'login') { setNome(''); setEndereco(''); setPontos(null); setUltimo(undefined); return; }
         let vivo = true;
         (async () => {
             try {
@@ -95,7 +115,7 @@ const PerfilPage: React.FC = () => {
             }
         })();
         return () => { vivo = false; };
-    }, [telefone]);
+    }, [telefone, acesso]);
 
     // Botao Lojas: todas as lojas que estao abertas agora, sem categoria (quem esta no perfil ja esta procurando o que pedir)
     const abrirLojas = async () => {
@@ -120,6 +140,8 @@ const PerfilPage: React.FC = () => {
     };
 
     const sair = () => {
+        const sessao = lerSessaoCliente();
+        if (sessao) { void supabase.rpc('login_sair', { p_token: sessao }); guardarSessaoCliente(''); }
         apagarTelefoneDoAparelho();
         setTelefone(''); setCampo('');
     };
@@ -204,6 +226,12 @@ const PerfilPage: React.FC = () => {
                                 <StoreIcon size={16} className="text-[#FF6A1A]" />Sou lojista
                             </button>
                         </section>
+                    ) : acesso !== 'livre' ? (
+                        <section className="px-4 flex flex-col gap-2.5">
+                            {acesso === 'conferindo' && <p className="text-[13px] text-[#CFC7D6]">Buscando...</p>}
+                            {acesso === 'login' && <LoginDoCliente telefone={telefone} temConta={temConta} suporte={contato?.suporte} onEntrou={() => setAcesso('livre')} onVoltar={sair} />}
+                            {acesso === 'trocar' && <LoginDoCliente telefone={telefone} temConta={false} suporte={contato?.suporte} onEntrou={() => setAcesso('livre')} onVoltar={() => setAcesso('livre')} rotuloVoltar="Voltar" />}
+                        </section>
                     ) : (
                         <section className="px-4 flex flex-col gap-2.5">
                             {/* quem sou e onde moro */}
@@ -244,9 +272,14 @@ const PerfilPage: React.FC = () => {
                                 </div>
                             </div>
 
-                            <PinDoCliente telefone={telefone} />
-
                             <ConviteDoCliente telefone={telefone} />
+
+                            {contato && (contato.cadastro_ligado || contato.suporte) && (
+                                <div className="flex justify-between text-[12px] text-[#CFC7D6]">
+                                    {contato.cadastro_ligado ? <button type="button" onClick={() => setAcesso('trocar')} className="underline">Trocar meu PIN</button> : <span />}
+                                    {contato.suporte && <a href={`https://wa.me/${contato.suporte}`} target="_blank" rel="noreferrer" className="underline">Falar com o Pede Aki</a>}
+                                </div>
+                            )}
                         </section>
                     )}
 
