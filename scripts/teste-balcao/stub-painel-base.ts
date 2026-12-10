@@ -13,6 +13,8 @@ export const marcados: string[] = [];
 let aoInserir: ((p: any) => void) | null = null;
 export const chegou = (id: string) => aoInserir?.({ new: pedidos.find(p => p.id === id) });
 
+export const chamadas: { nome: string; args: any }[] = [];
+export const comandosPendentes: any[] = [];
 const canal: any = {
     on: (_t: string, f: any, cb: any) => { if (f?.event === 'INSERT' && f?.table === 'orders') aoInserir = cb; return canal; },
     subscribe: () => canal, send: async () => 'ok', unsubscribe: () => { },
@@ -24,7 +26,12 @@ const consulta = (): any => {
     return q;
 };
 export const supabase: any = {
-    from: () => consulta(), rpc: () => consulta(), channel: () => canal, removeChannel: () => { },
+    from: () => consulta(),
+    rpc: (nome: string, args: any) => {
+        chamadas.push({ nome, args });
+        if (nome === 'vigia_sinal') { const c = comandosPendentes.splice(0); return Promise.resolve({ data: c, error: null }); }
+        return consulta();
+    }, channel: () => canal, removeChannel: () => { },
     auth: { getSession: async () => ({ data: { session: null } }), getUser: async () => ({ data: { user: null } }), onAuthStateChange: () => ({ data: { subscription: { unsubscribe() { } } } }) },
     storage: { from: () => consulta() },
 };

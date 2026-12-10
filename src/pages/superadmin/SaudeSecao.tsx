@@ -2,6 +2,7 @@ import React, { useEffect, useMemo } from 'react';
 import { usePlataforma } from './dados';
 import { nivelDeContato, type NivelDeContato } from '../../services/comissao';
 import { brl, haQuanto } from './util';
+import { ImpressorasDasLojas } from './ImpressorasDasLojas';
 
 const COR: Record<NivelDeContato, string> = { ok: 'bg-green-900 text-green-200', atencao: 'bg-yellow-900 text-yellow-200', critico: 'bg-red-900 text-red-200' };
 const ROTULO: Record<NivelDeContato, string> = { ok: 'Em contato', atencao: 'Atenção', critico: 'Sem contato' };
@@ -25,6 +26,7 @@ export const SaudeSecao: React.FC = () => {
 
     return (
         <div className="space-y-6">
+            <ImpressorasDasLojas />
             <div>
                 <h1 className="text-3xl font-bold text-white">Saúde das lojas</h1>
                 <p className="text-sm text-gray-400 mt-1">Computadores com o programa do PDV. Cada um manda um sinal de vida por minuto. Vermelho com venda guardada quer dizer: ligue para o lojista, a venda está só no computador dele.</p>

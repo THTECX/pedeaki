@@ -3,6 +3,7 @@ import {
     atualizarVigiaSeNecessario, consultarVigia, pedirAoVigia, podeTerVigia,
     type EstadoVigia, type StatusVigia,
 } from '../services/agenteImpressao';
+import { avisarSuperAdmin } from '../services/vigiaRemoto';
 
 /**
  * Acompanha o vigia de impressão deste computador enquanto o painel está aberto: confere a cada 30 s,
@@ -20,7 +21,6 @@ export function useVigiaImpressao(loja: { id: string; name: string } | null | un
         if (ehExe || !loja?.id || !podeTerVigia()) return;
         let ativo = true;
         let ocupado = false;
-        let vinculado = false;
         let tentouAtualizar = '';
 
         const conferir = async () => {
@@ -33,13 +33,15 @@ export function useVigiaImpressao(loja: { id: string; name: string } | null | un
                 ligadoRef.current = novo.situacao === 'ligado';
                 setEstado(novo);
                 if (acabouDeLigar) aoLigarRef.current?.();
-                if (novo.situacao !== 'ligado' || !novo.ehVigia) { vinculado = false; return; }
-
-                if (!vinculado) {
-                    const s = await pedirAoVigia<StatusVigia>('/status');
-                    if (s.loja_id !== loja.id || s.loja_nome !== loja.name) await pedirAoVigia('/vincular', { loja_id: loja.id, loja_nome: loja.name });
-                    vinculado = true;
+                if (novo.situacao !== 'ligado' || !novo.ehVigia) {
+                    // vigia parado também aparece no Super Admin (o servidor do exe antigo não conta como vigia)
+                    if (novo.situacao !== 'ligado') await avisarSuperAdmin(loja.id, novo, null);
+                    return;
                 }
+
+                const status = await pedirAoVigia<StatusVigia>('/status');
+                if (status.loja_id !== loja.id || status.loja_nome !== loja.name) await pedirAoVigia('/vincular', { loja_id: loja.id, loja_nome: loja.name });
+                await avisarSuperAdmin(loja.id, novo, status);
                 if (novo.version && tentouAtualizar !== novo.version) {
                     tentouAtualizar = novo.version;
                     const enviada = await atualizarVigiaSeNecessario(novo);

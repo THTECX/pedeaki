@@ -21,6 +21,7 @@ g.IS_REACT_ACT_ENVIRONMENT = false;
 
 let impressoes: any[] = [];
 let quebrada = false;
+const comandos: any[] = [];
 const resposta = (corpo: any, status = 200) => new Response(JSON.stringify(corpo), { status });
 g.fetch = w.fetch = async (url: any, o?: any) => {
     const u = String(url);
@@ -30,6 +31,7 @@ g.fetch = w.fetch = async (url: any, o?: any) => {
         if (rota === '/printers') return resposta([{ Name: 'Balcao', IsDefault: true }]);
         if (rota === '/status') return resposta({ version: '1.0.0', variante: 'win10', pc: 'PC-LOJA', loja_id: '', loja_nome: '', confirmar: true, espera: 20, impressos: 0, erros: [], impressoras: [{ Name: 'Balcao', IsDefault: true }] });
         if (rota === '/vincular') return resposta({ status: 'success' });
+        if (rota === '/comando') { comandos.push(JSON.parse(o.body)); return resposta({ status: 'success', impressora: 'Balcao' }); }
         if (rota === '/print') {
             if (quebrada) return resposta({ message: 'impressora sem papel' }, 500);
             impressoes.push(JSON.parse(o.body));
@@ -84,6 +86,14 @@ const esperar = async (cond: () => any, ms = 8000) => { const fim = Date.now() +
     const baixar = [...document.querySelectorAll('a')].find(a => a.textContent === 'BAIXAR IMPRESSORA');
     conferir('cartao com os dois passos e o botao de baixar', texto().includes('1. Instale o painel') && baixar?.getAttribute('href') === '/agente-impressora/ImpressoraPedeaki.exe', baixar?.getAttribute('href'));
     conferir('sem o aviso do exe no navegador', !texto().includes('Electron Inicializando'));
+
+    // Super Admin: o painel avisa o banco e executa o comando que estiver esperando
+    const sinal = banco.chamadas.find((c: any) => c.nome === 'vigia_sinal');
+    conferir('painel avisa o banco', sinal?.args.p_pc === 'PC-LOJA' && sinal.args.p_dados.situacao === 'ligado' && sinal.args.p_dados.painel_versao === '9.9.9', sinal?.args);
+    banco.comandosPendentes.push({ id: 'cmd-1', tipo: 'teste', impressora: 'Balcao' });
+    window.dispatchEvent(new CustomEvent('pedeaki-conferir-vigia'));
+    conferir('painel executa o comando e devolve o resultado', await esperar(() => banco.chamadas.some((c: any) => c.nome === 'vigia_comando_feito' && c.args.p_id === 'cmd-1' && c.args.p_ok)), banco.chamadas.map((c: any) => c.nome));
+    conferir('o comando chegou ao vigia', comandos[0]?.tipo === 'teste' && comandos[0]?.impressora === 'Balcao', comandos);
 
     const quebras = errosReact.filter(e => /TypeError|ReferenceError|Rendered (more|fewer) hooks|above error/.test(e));
     conferir('sem erro de React', quebras.length === 0, quebras.slice(0, 3));
