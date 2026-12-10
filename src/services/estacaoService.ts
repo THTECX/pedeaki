@@ -80,7 +80,12 @@ export const CONFIG_PADRAO: ConfigEstacao = {
     ativo: false,
 };
 
-const api = () => (window as any).electron?.storage;
+// No exe fica no disco; no app instalado (PWA), no armazenamento do navegador.
+const noNavegador = {
+    getItem: async (chave: string) => localStorage.getItem(chave),
+    setItem: async (chave: string, valor: string) => { localStorage.setItem(chave, valor); },
+};
+const api = () => (window as any).electron?.storage ?? noNavegador;
 
 /** Cache em memória: o printerService precisa ler isto de forma síncrona. */
 let cache: ConfigEstacao = { ...CONFIG_PADRAO };

@@ -84,6 +84,19 @@ function contexto(): AudioContext | null {
     }
 }
 
+/** O navegador só deixa tocar depois de um toque na página (o app instalado e o exe já vêm liberados). */
+export function somLiberado(): boolean {
+    const ac = contexto();
+    return !ac || ac.state === 'running';
+}
+
+export async function liberarSom(): Promise<boolean> {
+    const ac = contexto();
+    if (!ac) return true;
+    try { await ac.resume(); } catch { /* ainda bloqueado */ }
+    return ac.state === 'running';
+}
+
 function urlDe(tipo: TipoSirene): string {
     return (SIRENES.find(s => s.valor === tipo) || SIRENES[0]).url;
 }

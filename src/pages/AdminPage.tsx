@@ -123,12 +123,38 @@ import { WhatsAppBotTab } from '../components/WhatsAppBotTab';
 import CashFlowTab from '../components/CashFlowTab';
 import { UpdateNotification } from '../components/UpdateNotification';
 import { CouriersTab } from '../components/CouriersTab';
+import { useAdminManifest } from '../utils/adminManifest';
+import { useVigiaImpressao } from '../hooks/useVigiaImpressao';
+import { AvisoVersaoNova } from '../components/AvisoVersaoNova';
+import { liberarSom, somLiberado } from '../services/sireneService';
 
 
 
 const AdminPage = () => {
     const navigate = useNavigate();
     const { currentStore, loading: storeLoading } = useStore();
+
+    // Painel como app instalado: manifesto da loja, título com loja e versão, e o vigia de impressão deste PC.
+    useAdminManifest(currentStore);
+    useEffect(() => {
+        const anterior = document.title;
+        document.title = `Pede Aki${currentStore?.name ? ` · ${currentStore.name}` : ''} · v${__APP_VERSION__}`;
+        return () => { document.title = anterior; };
+    }, [currentStore?.name]);
+    const atualizarPedidosRef = useRef<() => void>(() => {});
+    const { estado: vigia, podeImprimirSozinho } = useVigiaImpressao(currentStore);
+    // pedidos cuja impressão automática falhou (fica na tela até sair)
+    const [naoImpressos, setNaoImpressos] = useState<Record<string, string>>({});
+    // o navegador só toca som depois do primeiro toque na página
+    const [semSom, setSemSom] = useState(false);
+    useEffect(() => {
+        if ((window as any).electron) return;
+        setSemSom(!somLiberado());
+        const liberar = () => { liberarSom().then(ok => { if (ok) setSemSom(false); }); };
+        window.addEventListener('pointerdown', liberar);
+        window.addEventListener('keydown', liberar);
+        return () => { window.removeEventListener('pointerdown', liberar); window.removeEventListener('keydown', liberar); };
+    }, []);
 
     // Notification State
     const [notification, setNotification] = useState<{ show: boolean; message: string; type: NotificationType }>({
@@ -765,9 +791,11 @@ const AdminPage = () => {
             if (chamadaId !== ordersCallIdRef.current) return; // resposta obsoleta, descarta
 
             // REDUNDANCY: Check for unprinted orders in the poll result
-            if ((window as any).electron) {
-                const unprinted = ordersData.filter(o => 
-                    !o.printed && 
+            if (podeImprimirSozinho()) {
+                const unprinted = ordersData.filter(o =>
+                    !o.printed &&
+                    // não despeja na impressora pedido velho que nunca foi impresso
+                    (!!o.table_number || Date.now() - new Date(o.timestamp || Date.now()).getTime() < 3 * 3600 * 1000) && 
                     (o.dailyOrderNumber > 0 || o.origin === 'BALCÃO' || o.origin === 'WEB' || o.origin === 'AI') &&
                     !currentlyPrintingIds.current.has(o.id!) &&
                     !printedOrderIds.current.has(o.id!)
@@ -779,6 +807,8 @@ const AdminPage = () => {
                         handlePrintOrder({ ...order, settings: settingsRef.current } as any);
                     });
                 }
+            }
+            {
 
                 // Sound for new orders not seen before
                 const pedidoNovo = ordersData.find(o => !ordersRef.current.find(lo => lo.id === o.id));
@@ -861,8 +891,8 @@ const AdminPage = () => {
                 showNotify(`Novo pedido recebido!`, 'success');
 
                 const newOrder = mapOrderFromDB(payload.new);
-                
-                if ((window as any).electron) {
+
+                if (podeImprimirSozinho()) {
                     console.log(`[RealTime] New order received (#${newOrder.dailyOrderNumber}). ID: ${newOrder.id}`);
                     // Automatic print for orders that already have a number
                     // Fallback: Also print WEB/AI orders even if number is 0 to avoid losing prints
@@ -925,8 +955,8 @@ const AdminPage = () => {
                     console.log(`[RealTime] shouldTryPrint: ${shouldTryPrint}, statusChanged: ${statusChanged}, itemsChanged: ${itemsChanged}`);
                 }
                 
-                // Trigger print on update if running in Electron (only if not Entregue/Cancelado/Conta Solicitada for tables)
-                if ((window as any).electron) {
+                // Imprime a atualização onde há impressora (exe ou vigia); mesa fechando ou entregue não imprime
+                if (podeImprimirSozinho()) {
                     const skipPrintStatuses = ['Entregue', 'Cancelado'];
                     const isTableRequestingBill = updatedOrder.status === 'Conta Solicitada' && updatedOrder.table_number;
                     const isTableUpdate = updatedOrder.table_number && !isTableRequestingBill;
@@ -1205,6 +1235,12 @@ const AdminPage = () => {
         navigate(`/${currentStore?.slug}/login`);
     };
 
+    // Vigia ligou (ou as configurações acabaram de chegar): imprime o que ficou esperando.
+    atualizarPedidosRef.current = () => { refreshOrdersOnly(); };
+    useEffect(() => {
+        if (vigia.situacao === 'ligado' && settings) atualizarPedidosRef.current();
+    }, [vigia.situacao, !!settings]);
+
     const handleToggleBot = async (forceStatus?: boolean) => {
         if (!currentStore || !settings) return;
         const newStatus = forceStatus !== undefined ? forceStatus : !settings.isBotEnabled;
@@ -1275,6 +1311,8 @@ const AdminPage = () => {
     // force=true is used for manual button clicks to bypass double-print protection.
     const handlePrintOrder = useCallback(async (order: Order, force = false) => {
         if (!order.id) return;
+        // Sem as configurações da loja não se sabe qual impressora nem quais vias: a busca seguinte imprime.
+        if (!force && !settingsRef.current) return;
 
         // 1. Memory lock to prevent redundant concurrent triggers from real-time events
         if (!force && currentlyPrintingIds.current.has(order.id)) {
@@ -1395,6 +1433,7 @@ const AdminPage = () => {
                     setSelectedOrder(prev => prev ? { ...prev, printed: true, items: prev.items.map(i => ({...i, printed: true})) } : null);
                 }
                 
+                setNaoImpressos(({ [order.id!]: _saiu, ...resto }) => resto);
                 showNotify("Pedido impresso!");
             } else {
                 console.warn("Print execution failed:", success?.message);
@@ -1403,8 +1442,10 @@ const AdminPage = () => {
                 if (!(success as any)?.foraDeEscopo) {
                     await liberarImpressao(order.id, 'principal');
                 }
-                if (force) {
-                    showNotify(`Erro na Impressora: ${success?.message || 'Verifique o servidor de impressão.'}`, 'error');
+                if (!(success as any)?.foraDeEscopo) {
+                    const numero = order.dailyOrderNumber ? `#${order.dailyOrderNumber}` : 'novo';
+                    setNaoImpressos(a => ({ ...a, [order.id!]: `Pedido ${numero}: ${success?.message || 'verifique a impressora'}` }));
+                    if (force) showNotify(`Erro na Impressora: ${success?.message || 'Verifique a impressora.'}`, 'error');
                 }
             }
         } catch (error) {
@@ -1810,6 +1851,31 @@ const AdminPage = () => {
     return (
         <div className="h-screen bg-gray-50 dark:bg-gray-900 flex overflow-hidden transition-colors duration-200 relative">
             <UpdateNotification />
+            <AvisoVersaoNova ocupado={() => currentlyPrintingIds.current.size > 0} />
+            {(Object.keys(naoImpressos).length > 0 || semSom || (vigia.situacao === 'bloqueado')) && (
+                <div className="fixed top-2 left-1/2 -translate-x-1/2 z-[80] w-[min(92vw,560px)] space-y-2">
+                    {Object.keys(naoImpressos).length > 0 && (
+                        <div className="rounded-lg bg-red-600 text-white text-sm shadow-xl px-4 py-2">
+                            <p className="font-black">NÃO IMPRIMIU</p>
+                            {Object.values(naoImpressos).slice(-3).map((m, i) => <p key={i} className="break-words">{m}</p>)}
+                            <div className="flex gap-3 mt-1 font-bold underline">
+                                <button type="button" onClick={() => setActiveTab('settings')}>Ver impressora</button>
+                                <button type="button" onClick={() => setNaoImpressos({})}>Fechar aviso</button>
+                            </div>
+                        </div>
+                    )}
+                    {vigia.situacao === 'bloqueado' && (
+                        <button type="button" onClick={() => setActiveTab('settings')} className="w-full rounded-lg bg-yellow-400 text-gray-900 text-sm font-bold shadow-xl px-4 py-2">
+                            O Chrome está bloqueando a impressora. Toque para resolver.
+                        </button>
+                    )}
+                    {semSom && (
+                        <button type="button" className="w-full rounded-lg bg-gray-900 text-white text-sm font-bold shadow-xl px-4 py-2">
+                            Toque na tela para ativar o som dos pedidos
+                        </button>
+                    )}
+                </div>
+            )}
             {/* Mobile Sidebar Overlay */}
             {isSidebarOpen && (
                 <div 

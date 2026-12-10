@@ -1,0 +1,13 @@
+{
+    "win10":  {
+                  "arquivo":  "/agente-impressora/ImpressoraPedeaki.exe",
+                  "assinatura":  "JGCBLoCfdipDCFtGuOvWE6qgQXrjbUvd5BCymJkPqvoFDs01NS01SBCPSkwKrC/9fL3mKt2MxZEzuldHnePMqAJca4uR4p3r5rKIUL6OaDeTiczRyGqvYpGF2cafKBmVEiGPqlD3Ng6bDfhOkBkM3XmHgRLTsbYplSn6FZ6l9KNtd9Ll4zD9ZXN0D/YzPTfmLvk0A52ixZcVHvq5C0Ad7hO2Ttxx7rWbuWDz2mzdKGyBIQlx0GQC3PIvo5rqSiQ8eKjT3mhwSiLZC2bU05rFUCImX8xDzq1EGWVJOfmUl574wcB13NzAgDb482MsRSEs7aRAIx/w4vIEvSD0egP92w==",
+                  "tamanho":  179200
+              },
+    "win7":  {
+                 "arquivo":  "/agente-impressora/ImpressoraPedeaki-Win7.exe",
+                 "assinatura":  "vA55xxVlE/sFOH8JV6tTGUNJiwFjPn/ew0knmoATLcecKOUFK/q8e6QtRgNj2x1A14eGxymxvfx/AXfOTvoehj4SsWfp1J0MeSym6DRaIWGdWbKWvMt2vOmo80Gs1a92Pnzaws0lBXjCLqxRWRKIuojzVcRKaOVR55/Spcn3WVlseZ/uEXvR09q2zohpa+1+qB/HG32U20+Ma4ve4K7yivREE9sDn2g20E1dktYSb+wItU74NBeVfDmVc2izi+TkZTZicuO9lYQbEABMVAFPrJ6o51VK7q8rKKJwETlN60sRhqDaip58WfzbsUdXmEQKr1tMF9r/nGxzhkR/K8Svqw==",
+                 "tamanho":  192512
+             },
+    "versao":  "1.0.0"
+}

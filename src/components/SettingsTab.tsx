@@ -27,6 +27,7 @@ import { requestSerialPort } from '../services/scaleService';
 import { checkoutRapidoAtivo, definirCheckoutRapido } from '../utils/checkoutPrefs';
 import { UpdateManager } from './UpdateManager';
 import { TempoDePreparoLoja } from './TempoDePreparoLoja';
+import { VigiaImpressora } from './VigiaImpressora';
 
 interface SettingsTabProps {
     settings: Settings;
@@ -62,6 +63,8 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({ settings, categories, 
     const [availablePrinters, setAvailablePrinters] = useState<string[]>([]);
 
     useEffect(() => {
+        // no navegador quem preenche a lista é o cartão da Impressora Pede Aki
+        if (!(window as any).electron) return;
         const fetchPrinters = async () => {
             try {
                 const res = await fetch('http://127.0.0.1:5050/printers');
@@ -803,6 +806,8 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({ settings, categories, 
                     onAutoPrintChange={handleCheckboxChange}
                 />
 
+                <VigiaImpressora aoListarImpressoras={setAvailablePrinters} />
+
                 <div className="bg-white dark:bg-gray-800 p-6 rounded-lg shadow-sm border border-orange-200 dark:border-orange-900/30">
                     <h3 className="text-lg font-bold mb-4 flex items-center gap-2 text-gray-900 dark:text-gray-100">
                         <Monitor size={20} className="text-orange-600 dark:text-orange-500" /> Configurações de Impressão
@@ -846,7 +851,7 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({ settings, categories, 
                                 TESTE DE IMPRESSÃO
                             </button>
                             <p className="text-[10px] text-gray-500 mt-2 text-center">
-                                * Certifique-se de que o Servidor de Impressão (Electron) está aberto.
+                                * A Impressora Pede Aki precisa estar ligada neste computador (veja o cartão acima).
                             </p>
                         </div>
 

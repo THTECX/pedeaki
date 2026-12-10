@@ -1,6 +1,8 @@
 import { Order, CashSummary } from '../types';
 import { estacaoDeveImprimir, aplicarEstacao, estacaoAtiva } from './estacaoService';
 import { nomeDaLoja, MARCA } from './marcaService';
+import { memoriaDasVias } from './viasImpressas';
+import { consultarVigia, urlDeImpressao } from './agenteImpressao';
 
 class PrinterService {
   private static processedOrderIds = new Set<string>();
@@ -39,13 +41,9 @@ class PrinterService {
     }
   }
 
-  private checkLocalServer(): Promise<boolean> {
-    return this.fetchWithTimeout('http://127.0.0.1:5050/health', { method: 'GET', mode: 'cors' }, 5000)
-      .then(res => res.status === 200)
-      .catch((err) => {
-        console.warn("Printer Server Health Check Failed (Port 5050):", err.message);
-        return false;
-      });
+  /** Acha quem imprime neste computador (vigia novo ou servidor do exe) e guarda o endereço. */
+  private async checkLocalServer(): Promise<boolean> {
+    return (await consultarVigia()).situacao === 'ligado';
   }
 
   generateReceiptHtml(order: Order): string {
@@ -397,64 +395,68 @@ class PrinterService {
       const itemsToPrint = (order as any).itemsToPrint || order.items;
       const html = this.generateReceiptHtml({ ...order, items: itemsToPrint });
       
-      // 1. Customer Receipt (Primary/Principal)
-      const primaryPrinter = settings?.preferredPrinter;
+      // Cada via é independente: a cozinha travada não segura o cupom do cliente nem o do motoboy. As vias
+      // que já saíram ficam lembradas, para a nova tentativa não repetir o que já está no papel.
+      const memoria = memoriaDasVias(order.id, force);
+      const falhas: string[] = [];
+      const pendentes: Promise<void>[] = [];
+      const enviar = (via: string, content: string, config: any) => {
+          const marca = memoria.preparar(via, content);
+          if (marca.jaSaiu) return;
+          pendentes.push(
+              this.printSilently(html, content, { ...config, jobId: marca.jobId })
+                  .then(() => marca.saiu())
+                  .catch((e: any) => { falhas.push(`${via}: ${e?.message || e}`); })
+          );
+      };
+
+      // 1. Customer Receipt (Primary/Principal). Em branco ("Automático") = impressora padrão do Windows.
+      const primaryPrinter = (settings?.preferredPrinter || '').trim();
       const skipPrimary = (order as any).skipPrimary || (order.observation && order.observation.includes('[SO_COZINHA]')) || order.origin === 'WAITER_KITCHEN';
-      
-      if (primaryPrinter && primaryPrinter.trim() !== '' && !skipPrimary) {
-          const content = this.generateReceiptText(order, settings, itemsToPrint, "VIA PRINCIPAL", 1);
-          console.log(`[Printer] Dispatching PRIMARY/CUSTOMER receipt. Target: ${primaryPrinter}`);
-          await this.printSilently(html, content, { ...settings, isPrimary: true });
-      } else {
-          console.log(`[Printer] PRIMARY/CUSTOMER receipt SKIPPED (${skipPrimary ? 'Requested skip' : 'Deactivated'}).`);
+      if (!skipPrimary) {
+          enviar('VIA PRINCIPAL', this.generateReceiptText(order, settings, itemsToPrint, "VIA PRINCIPAL", 1), { ...settings, isPrimary: true });
       }
 
-      // 2. Kitchen Receipt (Produção)
-      const kitchenPrinter = settings?.kitchenPrinter;
+      // 2. Kitchen Receipt (Produção). Pedido "só cozinha" em loja sem impressora de cozinha nem de bar
+      // sai na principal (antes não saía em lugar nenhum e ficava marcado como impresso).
       const isFinalization = order.status === 'Entregue' || order.status === 'Conta Solicitada';
-      
-      if (kitchenPrinter && kitchenPrinter.trim() !== '' && !isFinalization) {
-          console.log(`[Printer] Dispatching KITCHEN receipt. Target: ${kitchenPrinter}`);
-          const kitchenContent = this.generateReceiptText(order, settings, itemsToPrint, "VIA COZINHA", 5);
-          if (kitchenContent) {
-              await this.printSilently(html, kitchenContent, {
-                  ...settings,
-                  preferredPrinter: kitchenPrinter,
-                  printerPaperWidth: settings.kitchenPrinterPaperWidth || '58mm',
-                  isPrimary: false
-              });
-          }
+      const kitchenPrinter = (settings?.kitchenPrinter || '').trim();
+      const barPrinter = (settings?.barPrinter || '').trim();
+      const caiNaPrincipal = !!skipPrimary && !kitchenPrinter && !barPrinter;
+
+      if ((kitchenPrinter || caiNaPrincipal) && !isFinalization) {
+          enviar('VIA COZINHA', this.generateReceiptText(order, settings, itemsToPrint, "VIA COZINHA", 5), {
+              ...settings,
+              preferredPrinter: caiNaPrincipal ? primaryPrinter : kitchenPrinter,
+              printerPaperWidth: caiNaPrincipal ? (settings.printerPaperWidth || '58mm') : (settings.kitchenPrinterPaperWidth || '58mm'),
+              isPrimary: caiNaPrincipal
+          });
       }
 
       // 3. Bar Receipt (Bar / Balcão)
-      const barPrinter = settings?.barPrinter;
-      if (barPrinter && barPrinter.trim() !== '' && !isFinalization) {
-          console.log(`[Printer) Dispatching BAR/BALCAO receipt. Target: ${barPrinter}`);
-          const barContent = this.generateReceiptText(order, settings, itemsToPrint, "VIA BAR", 5);
-          if (barContent) {
-              await this.printSilently(html, barContent, {
-                  ...settings,
-                  preferredPrinter: barPrinter,
-                  printerPaperWidth: settings.barPrinterPaperWidth || '58mm',
-                  isPrimary: false
-              });
-          }
+      if (barPrinter && !isFinalization) {
+          enviar('VIA BAR', this.generateReceiptText(order, settings, itemsToPrint, "VIA BAR", 5), {
+              ...settings,
+              preferredPrinter: barPrinter,
+              printerPaperWidth: settings.barPrinterPaperWidth || '58mm',
+              isPrimary: false
+          });
       }
 
       // 4. Courier Receipt (Motoboy)
-      const courierPrinter = settings?.courierPrinter;
-      if (courierPrinter && courierPrinter.trim() !== '' && order.orderType === 'Entrega') {
-          console.log(`[Printer] Dispatching COURIER/MOTOBOY receipt. Target: ${courierPrinter}`);
-          const courierContent = this.generateReceiptText(order, settings, itemsToPrint, "VIA MOTOBOY", 5);
-          if (courierContent) {
-              await this.printSilently(html, courierContent, {
-                  ...settings,
-                  preferredPrinter: courierPrinter,
-                  printerPaperWidth: settings.courierPrinterPaperWidth || '58mm',
-                  isPrimary: false
-              });
-          }
+      const courierPrinter = (settings?.courierPrinter || '').trim();
+      if (courierPrinter && order.orderType === 'Entrega') {
+          enviar('VIA MOTOBOY', this.generateReceiptText(order, settings, itemsToPrint, "VIA MOTOBOY", 5), {
+              ...settings,
+              preferredPrinter: courierPrinter,
+              printerPaperWidth: settings.courierPrinterPaperWidth || '58mm',
+              isPrimary: false
+          });
       }
+
+      await Promise.all(pendentes);
+      if (falhas.length) return { success: false, message: falhas.join(' | ') };
+      memoria.concluir();
 
       if (order.id) {
         PrinterService.processedOrderIds.add(order.id);
@@ -537,7 +539,7 @@ class PrinterService {
               const isOnline = await this.checkLocalServer();
               if (!isOnline) throw new Error("Servidor de impressão offline.");
 
-              const printerRes = await this.fetchWithTimeout('http://127.0.0.1:5050/printers', { method: 'GET' }, 10000);
+              const printerRes = await this.fetchWithTimeout(`${urlDeImpressao()}/printers`, { method: 'GET' }, 10000);
               const printerList = await printerRes.json();
 
               const preferred = job.settings?.preferredPrinter;
@@ -575,11 +577,16 @@ class PrinterService {
             if (!selectedPrinter) throw new Error("Nenhuma impressora encontrada.");
 
             const rawContent = '\x1b\x40' + job.content + '\n\n\n';
-            await this.fetchWithTimeout('http://127.0.0.1:5050/print', {
+            // 60 s: o vigia só responde depois de o cupom sair da fila do Windows.
+            const resposta = await this.fetchWithTimeout(`${urlDeImpressao()}/print`, {
               method: 'POST',
               headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ content: rawContent, printer_name: selectedPrinter })
-            }, 30000);
+              body: JSON.stringify({ content: rawContent, printer_name: selectedPrinter, job_id: job.settings?.jobId })
+            }, 60000);
+            if (!resposta.ok) {
+              const detalhe = await resposta.json().catch(() => null);
+              throw new Error(detalhe?.message || `A impressora "${selectedPrinter}" recusou (${resposta.status}).`);
+            }
 
             job.resolve();
             success = true;

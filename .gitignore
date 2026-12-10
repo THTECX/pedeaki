@@ -109,3 +109,11 @@ scripts/teste-balcao/pico_prod.cjs
 # Claude Code local
 .claude/settings.local.json
 .claude/scheduled_tasks.lock
+
+# Vigia de impressão: o download publicado e o manifesto de versão entram no repositório
+!public/agente-impressora/*.exe
+!public/agente-impressora/*.json
+
+scripts/teste-balcao/impressao-vigia.cjs
+scripts/teste-balcao/painel-vigia.cjs
+scripts/teste-balcao/stub-painel.ts

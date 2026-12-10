@@ -7,9 +7,13 @@ import 'intro.js/introjs.css'; // Base styles (REQUIRED)
 import 'intro.js/themes/introjs-modern.css'; // Modern Theme
 import { registerPWA } from './pwa';
 import { capturarRefDaUrl } from './utils/indicacao';
+import { aplicarManifestoPeloEndereco } from './utils/adminManifest';
 
 // Link de indicação de motoboy (?ref=CODIGO): guarda o código antes de o roteador mexer no endereço.
 capturarRefDaUrl();
+
+// App do painel instalado: o manifesto da loja precisa estar no lugar antes de o Chrome olhar.
+aplicarManifestoPeloEndereco();
 
 // Depois de uma atualizacao do site, um celular com a versao antiga guardada pode pedir um pedaco do aplicativo que nao existe
 // mais: a tela ficaria em "Carregando..." para sempre. Nesse caso a pagina se recarrega sozinha (so uma vez por minuto, para nao entrar em ciclo).

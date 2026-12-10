@@ -2,6 +2,10 @@ import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 import legacy from '@vitejs/plugin-legacy'
 import { VitePWA } from 'vite-plugin-pwa'
+import { readFileSync } from 'node:fs'
+
+// versão mostrada na barra do painel: suba no package.json a cada publicação
+const versao = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8')).version
 
 export default defineConfig(({ mode }) => ({
   // Site (Vercel): caminhos absolutos. Com './' o navegador resolvia ./assets/x.js a partir da URL atual
@@ -9,6 +13,7 @@ export default defineConfig(({ mode }) => ({
   // ficava em branco ao atualizar ou voltar. O .exe continua com './' porque o script electron:build
   // passa --base=./ explicitamente (file://).
   base: '/',
+  define: { __APP_VERSION__: JSON.stringify(versao) },
   plugins: [
     react(),
     // LEGACY SO NO SITE, NUNCA NO ELECTRON.
@@ -34,7 +39,8 @@ export default defineConfig(({ mode }) => ({
       }),
     ]),
     VitePWA({
-      registerType: 'autoUpdate',
+      // 'prompt': quem decide quando aplicar é o src/pwa.ts (cliente na hora; painel só com o lojista parado)
+      registerType: 'prompt',
       injectRegister: 'auto',
       includeAssets: ['pwa-192x192.png', 'pwa-512x512.png', 'icon.png'],
       workbox: {
@@ -48,7 +54,7 @@ export default defineConfig(({ mode }) => ({
         globIgnores: ['**/*-legacy-*', '**/AdminPage-*', '**/SuperAdminPage-*', '**/CentralDeGestao-*'],
         maximumFileSizeToCacheInBytes: 1_500_000,
         navigateFallback: 'index.html',
-        navigateFallbackDenylist: [/^\/api\//, /^\/q\//],
+        navigateFallbackDenylist: [/^\/api\//, /^\/q\//, /^\/agente-impressora\//],
         runtimeCaching: [
           {
             // código das telas (painel, super admin...) e navegadores antigos: guarda ao usar e atualiza em segundo plano
