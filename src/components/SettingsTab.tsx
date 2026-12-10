@@ -28,6 +28,7 @@ import { checkoutRapidoAtivo, definirCheckoutRapido } from '../utils/checkoutPre
 import { UpdateManager } from './UpdateManager';
 import { TempoDePreparoLoja } from './TempoDePreparoLoja';
 import { VigiaImpressora } from './VigiaImpressora';
+import { arquivoDoVigia, podeTerVigia } from '../services/agenteImpressao';
 
 interface SettingsTabProps {
     settings: Settings;
@@ -264,34 +265,53 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({ settings, categories, 
                     </div>
                 </div>
 
-                {/* PWA Installation */}
-                <div className="bg-gradient-to-r from-orange-500 to-red-600 p-6 rounded-lg shadow-md text-white">
-                    <div className="flex flex-col md:flex-row items-center justify-between gap-6">
-                        <div className="flex items-center gap-4">
-                            <div className="p-3 bg-white/20 rounded-2xl backdrop-blur-sm">
-                                <Smartphone size={32} />
-                            </div>
-                            <div>
-                                <h3 className="text-xl font-bold">Instalar Aplicativo</h3>
-                                <p className="text-white/80 text-sm max-w-sm">
-                                    Adicione o app à sua tela de início para acesso rápido e uma experiência em tela cheia (estilo App).
-                                </p>
-                            </div>
+                {/* Painel como app + vigia de impressão: os dois passos para o computador da loja */}
+                <div className="bg-gradient-to-r from-orange-500 to-red-600 p-6 rounded-lg shadow-md text-white space-y-4">
+                    <div className="flex items-center gap-4">
+                        <div className="p-3 bg-white/20 rounded-2xl">
+                            <Smartphone size={32} />
                         </div>
-                        {installPrompt ? (
+                        <div>
+                            <h3 className="text-xl font-bold">Painel e impressão neste computador</h3>
+                            <p className="text-white/80 text-sm">O app é o seu painel. A Impressora Pede Aki é quem manda os pedidos para o papel.</p>
+                        </div>
+                    </div>
+
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-white/10 rounded-xl p-4">
+                        <div>
+                            <p className="font-black">1. Instale o painel</p>
+                            <p className="text-white/80 text-sm">Abre o painel da sua loja em tela cheia, com ícone na área de trabalho.</p>
+                        </div>
+                        {window.matchMedia?.('(display-mode: standalone)').matches ? (
+                            <p className="text-sm font-bold whitespace-nowrap">App já instalado</p>
+                        ) : installPrompt ? (
                             <button
                                 type="button"
                                 onClick={onInstall}
-                                className="px-8 py-4 bg-white text-orange-600 rounded-xl font-black shadow-lg hover:bg-orange-50 transition-all transform hover:scale-105 flex items-center gap-2 whitespace-nowrap"
+                                className="px-6 py-3 bg-white text-orange-600 rounded-xl font-black shadow-lg hover:bg-orange-50 flex items-center justify-center gap-2 whitespace-nowrap"
                             >
-                                <Plus size={20} /> INSTALAR AGORA
+                                <Plus size={20} /> INSTALAR O PAINEL
                             </button>
                         ) : (
-                            <div className="px-6 py-3 bg-white/10 rounded-lg text-sm font-medium border border-white/20 italic">
-                                Aplicativo já instalado ou não suportado neste navegador.
-                            </div>
+                            <p className="text-sm sm:max-w-[240px] bg-white/10 rounded-lg px-3 py-2">No Chrome, toque nos três pontinhos e escolha "Instalar" ou "Adicionar à tela inicial".</p>
                         )}
                     </div>
+
+                    {podeTerVigia() && !(window as any).electron && (
+                        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-white/10 rounded-xl p-4">
+                            <div>
+                                <p className="font-black">2. Baixe a Impressora Pede Aki</p>
+                                <p className="text-white/80 text-sm">Programa leve que fica perto do relógio e imprime sozinho os pedidos do painel. Abra o arquivo baixado; se o Windows perguntar, toque em Mais informações e Executar assim mesmo.</p>
+                            </div>
+                            <a
+                                href={arquivoDoVigia()}
+                                download
+                                className="px-6 py-3 bg-white text-orange-600 rounded-xl font-black shadow-lg hover:bg-orange-50 text-center whitespace-nowrap"
+                            >
+                                BAIXAR IMPRESSORA
+                            </a>
+                        </div>
+                    )}
                 </div>
 
                 {/* Atualização de Software */}

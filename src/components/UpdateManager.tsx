@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Download, RefreshCw, CheckCircle, AlertCircle } from 'lucide-react';
+import { Download, RefreshCw, CheckCircle } from 'lucide-react';
 
 export const UpdateManager: React.FC = () => {
     const [status, setStatus] = useState<'idle' | 'checking' | 'available' | 'downloading' | 'ready' | 'error'>('idle');
@@ -73,20 +73,8 @@ export const UpdateManager: React.FC = () => {
     // DEBUG: Always render checking logic
     const isElectron = !!window.electron;
 
-    if (!isElectron) {
-        return (
-            <div className="bg-yellow-50 p-4 rounded-lg border border-yellow-200 mb-4">
-                <p className="text-yellow-800 text-sm font-bold flex items-center gap-2">
-                    <AlertCircle size={16} />
-                    Modo Web / Electron Inicializando...
-                </p>
-                <p className="text-xs text-yellow-600 mt-1">
-                    O botão de atualização só aparece no App Desktop. Se você está no App Desktop, algo impediu o carregamento do 'preload'.
-                </p>
-                <p className="text-xs text-gray-400 mt-1">Status: {JSON.stringify({ isElectron, hasWindow: !!window })}</p>
-            </div>
-        );
-    }
+    // a atualização por aqui é só do exe; no navegador o painel se atualiza sozinho (AvisoVersaoNova)
+    if (!isElectron) return null;
 
     return (
         <div className="bg-white dark:bg-gray-800 p-6 rounded-lg shadow-sm border border-blue-200 dark:border-blue-900/30">

@@ -81,6 +81,10 @@ const esperar = async (cond: () => any, ms = 8000) => { const fim = Date.now() +
     conferir('Configuracoes mostra o cartao da impressora ligada', await esperar(() => texto().includes('Ligada neste computador (versão 1.0.0)')), errosReact.slice(0, 3));
     conferir('lista a impressora com botao de testar', await esperar(() => texto().includes('PC-LOJA') && texto().includes('Testar')));
 
+    const baixar = [...document.querySelectorAll('a')].find(a => a.textContent === 'BAIXAR IMPRESSORA');
+    conferir('cartao com os dois passos e o botao de baixar', texto().includes('1. Instale o painel') && baixar?.getAttribute('href') === '/agente-impressora/ImpressoraPedeaki.exe', baixar?.getAttribute('href'));
+    conferir('sem o aviso do exe no navegador', !texto().includes('Electron Inicializando'));
+
     const quebras = errosReact.filter(e => /TypeError|ReferenceError|Rendered (more|fewer) hooks|above error/.test(e));
     conferir('sem erro de React', quebras.length === 0, quebras.slice(0, 3));
     log(`painel-vigia: ${ok} OK, ${falhas} falha(s)`);
