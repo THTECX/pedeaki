@@ -4,6 +4,7 @@ import { tipoDaLoja, ROTULO_DO_TIPO } from '../../services/recursos';
 import { usePlataforma } from './dados';
 import { ImpulsoConfig } from './ImpulsoConfig';
 import { IndicacoesDosClientes } from './IndicacoesDosClientes';
+import { ZerarPinDoCliente } from './ZerarPinDoCliente';
 import { PaginaInicialConfig } from './PaginaInicialConfig';
 import { FotosDaVitrine } from './FotosDaVitrine';
 
@@ -33,6 +34,8 @@ export const ShoppingSecao: React.FC = () => {
             <ImpulsoConfig />
 
             <IndicacoesDosClientes />
+
+            <ZerarPinDoCliente />
 
             <div className="bg-gray-800 rounded-xl border border-gray-700 overflow-x-auto">
                 <table className="w-full text-left text-sm">

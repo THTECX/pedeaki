@@ -1,4 +1,5 @@
 import { refGuardado, limparRef } from '../utils/indicacao';
+import { chaveDoAparelho } from '../utils/chaveDoAparelho';
 import { createClient } from '@supabase/supabase-js';
 import { Category, MenuItem, Addon, Order, Settings, Store, Customer, CashSession, CashTransaction, Promotion, LoyaltyRewardItem, FiscalConfig, NotaFiscal, LojaFinanceiro, PadroesPlataforma } from '../types';
 import { enviarImagem, enviarImagemComprimida, imagensR2Ativas, ErroDeCompressao, type TipoImagem } from './imagemService';
@@ -1189,6 +1190,14 @@ const registrarIndicacaoSeHouver = async (telefone: string | undefined, pedidoId
     } catch { /* tudo bem */ }
 };
 
+// Chave deste celular no pedido recem-criado (SQL 35): e a prova usada para criar o PIN. Falhar nao atrapalha o pedido.
+const guardarChaveDoPedido = async (pedidoId: unknown) => {
+    try {
+        const chave = chaveDoAparelho();
+        if (chave) await supabase.rpc('guardar_chave_do_pedido', { p_order: String(pedidoId), p_chave: chave });
+    } catch { /* sem o SQL 35 ou sem rede */ }
+};
+
 export const createOrder = async (order: any, opcoes?: { online?: boolean }) => {
     const dbOrder = mapOrderToDB(order);
     
@@ -1233,6 +1242,7 @@ export const createOrder = async (order: any, opcoes?: { online?: boolean }) => 
 
     const frontendOrder = mapOrderFromDB(data);
     if (doSite) void registrarIndicacaoSeHouver(dbOrder.phone, frontendOrder.id);
+    if (doSite && frontendOrder.id) void guardarChaveDoPedido(frontendOrder.id);
 
     const efeitosDoPedido = () => efeitosPosPedido(order, frontendOrder);
     if (opcoes?.online && frontendOrder.id) { efeitosDoPedidoOnline.set(String(frontendOrder.id), efeitosDoPedido); return frontendOrder; }
