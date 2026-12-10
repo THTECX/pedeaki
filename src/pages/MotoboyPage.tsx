@@ -282,6 +282,7 @@ export const MotoboyPage: React.FC = () => {
                     </section>
                 )}
 
+                {recebedores && <p className="text-center text-xs text-gray-500">Ao ler um QR, o app registra onde você está, como prova da retirada ou da entrega. <a href="/privacidade" target="_blank" rel="noreferrer" className="underline">Política de Privacidade</a></p>}
                 <button onClick={sair} className="w-full text-center text-sm text-gray-500 underline">Sair</button>
             </main>
             {lendo && <LeitorQr onLer={leu} onFechar={() => setLendo(false)} />}

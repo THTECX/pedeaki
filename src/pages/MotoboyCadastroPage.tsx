@@ -86,6 +86,7 @@ const MotoboyCadastroPage: React.FC = () => {
                             <button type="submit" disabled={ocupado} style={{ ...corte(10), fontFamily: 'Anton, sans-serif' }} className="w-full py-3 bg-[#FF6A1A] text-black text-[18px] tracking-wider uppercase disabled:opacity-50 active:scale-[0.98]">
                                 {ocupado ? 'ENVIANDO...' : 'ENVIAR CADASTRO'}
                             </button>
+                            <p className="text-center text-[12px] text-[#55565B] leading-snug">Ao enviar, você concorda com os <a href="/termos" target="_blank" rel="noreferrer" className="underline">Termos de Uso</a> e a <a href="/privacidade" target="_blank" rel="noreferrer" className="underline">Política de Privacidade</a>.</p>
                             <p className="text-[11px] text-[#55565B] leading-snug">Já tem cadastro aprovado? Entre pelo <Link to="/perfil" className="underline font-bold">Perfil</Link>, em "Sou motoboy".</p>
                         </form>
                     )}
