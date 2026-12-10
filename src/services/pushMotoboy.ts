@@ -64,3 +64,15 @@ export async function renovarPushMotoboySeAtivo(token: string): Promise<boolean>
         return true;
     } catch { return false; }
 }
+
+/** Manda um aviso de teste para os aparelhos deste motoboy (botão "Testar aviso"). */
+export async function testarAvisoMotoboy(token: string): Promise<ResultadoPush> {
+    try {
+        const r = await fetch('/api/push-motoboy', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ teste: true, token }) });
+        const d = await r.json().catch(() => null);
+        if (r.ok && d?.enviados > 0) return { ok: true };
+        return { ok: false, motivo: d?.motivo === 'sem_aparelho' ? 'Este celular ainda não está registrado para receber avisos.' : 'Não foi possível enviar o teste agora.' };
+    } catch {
+        return { ok: false, motivo: 'Sem conexão. Tente de novo.' };
+    }
+}

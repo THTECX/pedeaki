@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Navigate, useNavigate } from 'react-router-dom';
+import { BarraDoMotoboy } from '../components/BarraDoMotoboy';
+import { Navigate, useNavigate, useSearchParams } from 'react-router-dom';
 import { Bike, ChevronRight, Wallet, History } from 'lucide-react';
 import { lerTokenMotoboy, guardarTokenMotoboy } from '../utils/motoboySessao';
 import { supabase } from '../services/supabaseService';
@@ -35,7 +36,10 @@ const MotoboyPerfilPage = () => {
     const [token] = useState(lerTokenMotoboy());
     const [perfil, setPerfil] = useState<Perfil | null>(null);
     const [erro, setErro] = useState('');
-    const [aba, setAba] = useState<'inicio' | 'carteira' | 'historico'>('inicio');
+    const [busca, setBusca] = useSearchParams();
+    const pedida = busca.get('aba');
+    const aba: 'inicio' | 'carteira' | 'historico' = pedida === 'carteira' || pedida === 'historico' ? pedida : 'inicio';
+    const setAba = (a: 'inicio' | 'carteira' | 'historico') => setBusca(a === 'inicio' ? {} : { aba: a }, { replace: true });
 
     const carregar = useCallback(async () => {
         if (!token) return;
@@ -50,7 +54,7 @@ const MotoboyPerfilPage = () => {
     const sair = () => { guardarTokenMotoboy(''); navigate('/perfil', { replace: true }); };
 
     return (
-        <div className="min-h-screen bg-[#F3F3F1] pb-10 text-gray-900" style={{ fontFamily: '"Space Grotesk", sans-serif' }}>
+        <div className="min-h-screen bg-[#F3F3F1] pb-10 text-gray-900 pb-24" style={{ fontFamily: '"Space Grotesk", sans-serif' }}>
             <header className="sticky top-0 z-10 bg-[#F26B1D] px-4 py-3 text-[#1F1F1F]">
                 <div className="mx-auto flex max-w-md items-center gap-3">
                     <div className="flex h-11 w-11 items-center justify-center rounded-full bg-white/80"><Bike size={22} /></div>
@@ -128,6 +132,7 @@ const MotoboyPerfilPage = () => {
                     </button>
                 )}
             </main>
+            <BarraDoMotoboy ativo={aba === 'inicio' ? 'perfil' : 'ganhos'} />
         </div>
     );
 };

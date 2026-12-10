@@ -16,7 +16,14 @@ self.addEventListener('push', function (event) {
         badge: d.icone || '/pwa-192x192.png',
         data: { url: d.url || '/' },
     };
-    event.waitUntil(self.registration.showNotification(d.titulo || 'Novo pedido!', opcoes));
+    var tarefas = [self.registration.showNotification(d.titulo || 'Novo pedido!', opcoes)];
+    // Motoboy com o app aberto ou minimizado: a tela toca o som que ele escolheu nos Ajustes
+    if ((d.url || '').indexOf('/motoboy') === 0) {
+        tarefas.push(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(function (janelas) {
+            janelas.forEach(function (j) { j.postMessage({ tipo: 'pedeaki-aviso-motoboy' }); });
+        }));
+    }
+    event.waitUntil(Promise.all(tarefas));
 });
 
 self.addEventListener('notificationclick', function (event) {

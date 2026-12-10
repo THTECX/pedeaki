@@ -17,9 +17,11 @@ const iguais = (a, b) => {
 const brl = (v) => `R$ ${(Number(v) || 0).toFixed(2).replace('.', ',')}`;
 
 export async function tratar({ segredoRecebido, corpo, env, buscar, enviar }) {
-    if (!env.PUSH_SEGREDO || !iguais(segredoRecebido, env.PUSH_SEGREDO)) return { status: 401, corpo: { erro: 'negado' } };
+    // "Testar aviso" vem do aparelho do motoboy: quem autoriza e o token dele, conferido no banco
+    const teste = !!(corpo && corpo.teste && typeof corpo.token === 'string' && corpo.token);
+    if (!env.PUSH_SEGREDO || (!teste && !iguais(segredoRecebido, env.PUSH_SEGREDO))) return { status: 401, corpo: { erro: 'negado' } };
     const entregaId = corpo && corpo.entrega_id;
-    if (!entregaId || typeof entregaId !== 'string') return { status: 400, corpo: { erro: 'entrega ausente' } };
+    if (!teste && (!entregaId || typeof entregaId !== 'string')) return { status: 400, corpo: { erro: 'entrega ausente' } };
 
     const base = env.SUPABASE_URL || env.VITE_SUPABASE_URL;
     const chave = env.SUPABASE_ANON_KEY || env.VITE_SUPABASE_ANON_KEY;
@@ -31,6 +33,17 @@ export async function tratar({ segredoRecebido, corpo, env, buscar, enviar }) {
         if (!r.ok) throw new Error(`${nome}: ${r.status} ${t.slice(0, 120)}`);
         return t ? JSON.parse(t) : null;
     };
+
+    if (teste) {
+        const t = await rpc('push_teste_motoboy', { p_token: corpo.token, p_segredo: env.PUSH_SEGREDO });
+        if (!t || !t.enviar || !Array.isArray(t.subs) || t.subs.length === 0) return { status: 200, corpo: { enviados: 0, motivo: 'sem_aparelho' } };
+        const aviso = JSON.stringify({ titulo: 'Teste do Pede Aki', texto: 'Se você está lendo isto, o aviso de coleta chega neste celular.', tag: 'teste-aviso', url: '/motoboy' });
+        let ok = 0;
+        await Promise.all(t.subs.map(async (s) => {
+            try { await enviar({ endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } }, aviso, { TTL: 60, urgency: 'high' }); ok++; } catch (_) { /* aparelho antigo */ }
+        }));
+        return { status: 200, corpo: { enviados: ok } };
+    }
 
     const info = await rpc('push_para_entrega', { p_entrega: entregaId, p_segredo: env.PUSH_SEGREDO });
     if (!info || !info.enviar || !Array.isArray(info.subs) || info.subs.length === 0) return { status: 200, corpo: { enviados: 0, motivo: 'nada a enviar' } };

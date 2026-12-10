@@ -1,0 +1,46 @@
+// Ajustes e barra do motoboy, e o "testar aviso" no servidor.  node scripts/teste-balcao/ajustes-motoboy.build.cjs && node scripts/teste-balcao/ajustes-motoboy.cjs
+import { JSDOM } from 'jsdom';
+const dom = new JSDOM('<div id="a"></div>', { url: 'https://pedeaki.tecx.pro/motoboy/ajustes' });
+const g = globalThis as any;
+g.window = dom.window; g.document = dom.window.document; g.localStorage = dom.window.localStorage; g.Event = dom.window.Event;
+const sw = new dom.window.EventTarget();
+Object.defineProperty(dom.window.navigator, 'serviceWorker', { value: sw });
+Object.defineProperty(g, 'navigator', { value: dom.window.navigator, configurable: true });
+let notas = 0;
+const no = () => ({ connect() {}, start() { notas++; }, stop() {}, frequency: {}, gain: {} });
+(dom.window as any).AudioContext = class { state = 'running'; currentTime = 0; destination = {}; createOscillator = no; createGain = no; };
+let ok = 0, falhas = 0;
+const conferir = (n: string, c: any, e?: any) => { if (c) ok++; else { falhas++; console.log('FALHOU:', n, e ?? ''); } };
+const dormir = (ms: number) => new Promise(r => setTimeout(r, ms));
+(async () => {
+    const React = (await import('react')).default;
+    const { createRoot } = await import('react-dom/client');
+    const { MemoryRouter } = await import('react-router-dom');
+    dom.window.localStorage.setItem('pedeaki_motoboy_token', 'tk1');
+    g.token = 'tk1';
+    const Pagina = (await import('../../src/pages/MotoboyAjustesPage')).default;
+    const a = document.getElementById('a')!;
+    createRoot(a).render(React.createElement(MemoryRouter, null, React.createElement(Pagina)));
+    await dormir(200);
+    const botao = (t: string) => Array.from(a.querySelectorAll('button')).find(b => b.textContent === t) as HTMLButtonElement;
+    conferir('abre os ajustes', a.textContent!.includes('Som do aviso') && a.textContent!.includes('Testar aviso'), a.textContent);
+    conferir('barra com 4 itens', a.querySelectorAll('nav a').length === 4);
+    botao('Sirene').click(); await dormir(50);
+    conferir('escolhe e toca', localStorage.getItem('pedeaki_motoboy_som') === 'sirene' && notas === 8 && botao('Sirene').getAttribute('aria-pressed') === 'true', notas);
+    await dormir(4100); notas = 0;
+    const msg = new dom.window.Event('message') as any; msg.data = { tipo: 'pedeaki-aviso-motoboy' };
+    sw.dispatchEvent(msg); sw.dispatchEvent(msg);
+    conferir('aviso do celular toca uma vez o som escolhido', notas === 8, notas);
+
+    const { tratar } = await import('../../api/push-motoboy.js' as any);
+    const env = { PUSH_SEGREDO: 'seg', SUPABASE_URL: 'https://x', SUPABASE_ANON_KEY: 'k' };
+    const chamadas: any[] = []; let enviados = 0;
+    const buscar = async (u: string, o: any) => { chamadas.push([u, JSON.parse(o.body)]); return { ok: true, status: 200, text: async () => JSON.stringify({ enviar: true, subs: [{ endpoint: 'e', p256dh: 'p', auth: 'a' }] }) }; };
+    const enviar = async () => { enviados++; };
+    const r = await tratar({ segredoRecebido: undefined, corpo: { teste: true, token: 'tk1' }, env, buscar, enviar });
+    conferir('teste envia para o proprio motoboy', r.status === 200 && r.corpo.enviados === 1 && enviados === 1 && chamadas[0][0].endsWith('push_teste_motoboy') && chamadas[0][1].p_token === 'tk1', JSON.stringify(r));
+    const sem = await tratar({ segredoRecebido: undefined, corpo: { entrega_id: 'abc' }, env, buscar, enviar });
+    conferir('aviso de coleta continua exigindo o segredo', sem.status === 401);
+    console.log(`ajustes-motoboy: ${ok} OK, ${falhas} falha(s)`);
+    process.exit(falhas ? 1 : 0);
+})();

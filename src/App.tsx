@@ -20,6 +20,7 @@ const VitrinePage = lazy(() => import('./pages/VitrinePage'));
 const PerfilPage = lazy(() => import('./pages/PerfilPage'));
 const MotoboyPage = lazy(() => import('./pages/MotoboyPage'));
 const MotoboyPerfilPage = lazy(() => import('./pages/MotoboyPerfilPage'));
+const MotoboyAjustesPage = lazy(() => import('./pages/MotoboyAjustesPage'));
 const QrMotoboyPage = lazy(() => import('./pages/QrMotoboyPage'));
 const ReceberPage = lazy(() => import('./pages/ReceberPage'));
 const MotoboyCadastroPage = lazy(() => import('./pages/MotoboyCadastroPage'));
@@ -213,6 +214,7 @@ const App: React.FC = () => {
                 <Route path="/perfil" element={<PerfilPage />} />
                 <Route path="/motoboy" element={<MotoboyPage />} />
                 <Route path="/motoboy/perfil" element={<MotoboyPerfilPage />} />
+                <Route path="/motoboy/ajustes" element={<MotoboyAjustesPage />} />
                 <Route path="/motoboy/cadastro" element={<MotoboyCadastroPage />} />
                 <Route path="/r/:token" element={<QrMotoboyPage tipo="retirada" />} />
                 <Route path="/e/:token" element={<QrMotoboyPage tipo="entrega" />} />

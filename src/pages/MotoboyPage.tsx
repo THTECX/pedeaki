@@ -1,4 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { BarraDoMotoboy } from '../components/BarraDoMotoboy';
+import { tocarSom } from '../utils/somDoMotoboy';
 import { Navigate, useNavigate } from 'react-router-dom';
 import { lerTokenMotoboy as lerToken, guardarTokenMotoboy as guardarToken } from '../utils/motoboySessao';
 import { supabase } from '../services/supabaseService';
@@ -51,17 +53,8 @@ export const MotoboyPage: React.FC = () => {
     const prontasVistas = useRef<Set<string>>(new Set());
     const primeira = useRef(true);
 
-    const apitar = () => {
-        try {
-            const ctx = new (window.AudioContext || (window as any).webkitAudioContext)();
-            [880, 1100, 880].forEach((f, i) => {
-                const o = ctx.createOscillator(); const g = ctx.createGain();
-                o.frequency.value = f; o.connect(g); g.connect(ctx.destination); g.gain.value = 0.2;
-                o.start(ctx.currentTime + i * 0.25); o.stop(ctx.currentTime + i * 0.25 + 0.18);
-            });
-        } catch { /* sem audio: so a tela avisa */ }
-        try { navigator.vibrate?.([200, 100, 200]); } catch { /* tudo bem */ }
-    };
+    const [calados, setCalados] = useState<string[]>([]);
+    const apitar = () => tocarSom();
 
     const atualizar = useCallback(async () => {
         if (!token) return;
@@ -92,6 +85,14 @@ export const MotoboyPage: React.FC = () => {
         document.addEventListener('visibilitychange', agora);
         return () => { clearInterval(i); window.removeEventListener('online', agora); document.removeEventListener('visibilitychange', agora); };
     }, [token, atualizar]);
+
+    // Enquanto houver coleta que ninguem aceitou, toca de novo a cada 20 s (ate aceitarem ou ele silenciar)
+    const tocando = painel?.online ? painel.disponiveis.filter(e => !calados.includes(e.id)).map(e => e.id).join(',') : '';
+    useEffect(() => {
+        if (!tocando) return;
+        const i = setInterval(() => tocarSom(), 20000);
+        return () => clearInterval(i);
+    }, [tocando]);
 
     // Se o aviso com a tela bloqueada ja estava ligado neste aparelho, renova o registro em silencio.
     useEffect(() => {
@@ -164,14 +165,13 @@ export const MotoboyPage: React.FC = () => {
     if (!painel) return null;
 
     return (
-        <div className="min-h-screen bg-[#F3F3F1] text-[#1A1A1A] pb-10" style={{ fontFamily: '"Space Grotesk", sans-serif' }}>
+        <div className="min-h-screen bg-[#F3F3F1] text-[#1A1A1A] pb-24" style={{ fontFamily: '"Space Grotesk", sans-serif' }}>
             <header className="sticky top-0 z-10 bg-[#F26B1D] px-4 py-3 text-[#1F1F1F]">
                 <div className="mx-auto flex max-w-md items-center gap-3">
                     <div className="flex-1">
                         <p className="text-lg font-bold leading-tight">Olá, {painel.nome.split(' ')[0]}</p>
                         <p className="text-xs">Hoje {brl(painel.ganhos_hoje)} | A receber {brl(painel.a_receber)}</p>
                     </div>
-                    <button onClick={() => navigate('/motoboy/perfil')} className={`${botao} bg-white/80 text-[#1F1F1F]`}>Perfil</button>
                     <button onClick={alternarOnline} disabled={ocupado} className={`${botao} ${painel.online ? 'bg-green-700 text-white' : 'bg-white text-gray-700'}`}>{painel.online ? 'Online' : 'Offline'}</button>
                 </div>
             </header>
@@ -241,6 +241,7 @@ export const MotoboyPage: React.FC = () => {
 
                 <section className="space-y-2">
                     <h2 className="text-sm font-bold uppercase tracking-wide text-gray-600">Coleta disponível (pedido pronto)</h2>
+                    {tocando && <button onClick={() => setCalados(painel.disponiveis.map(e => e.id))} className={`${botao} w-full bg-gray-200 text-gray-800`}>Silenciar o aviso</button>}
                     {painel.disponiveis.length === 0 && <p className="text-sm text-gray-500">{painel.online ? 'Nenhuma coleta pronta agora. Fique atento.' : 'Fique online para ver e aceitar entregas.'}</p>}
                     {painel.disponiveis.map(e => (
                         <div key={e.id} className={`${caixa} border-[#F26B1D] border-2`}>
@@ -285,6 +286,7 @@ export const MotoboyPage: React.FC = () => {
                 {recebedores && <p className="text-center text-xs text-gray-500">Ao ler um QR, o app registra onde você está, como prova da retirada ou da entrega. <a href="/privacidade" target="_blank" rel="noreferrer" className="underline">Política de Privacidade</a></p>}
                 <button onClick={sair} className="w-full text-center text-sm text-gray-500 underline">Sair</button>
             </main>
+            <BarraDoMotoboy ativo="entregas" />
             {lendo && <LeitorQr onLer={leu} onFechar={() => setLendo(false)} />}
         </div>
     );
