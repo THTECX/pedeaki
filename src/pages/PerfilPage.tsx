@@ -10,6 +10,7 @@ import { telefoneDoAparelho, guardarTelefoneDoAparelho, apagarTelefoneDoAparelho
 import { InstalarApp } from '../components/InstalarApp';
 import { lerTokenMotoboy, guardarTokenMotoboy } from '../utils/motoboySessao';
 import { CodigoEntregaPill } from '../components/CodigoEntregaPill';
+import { ConviteDoCliente } from '../components/ConviteDoCliente';
 
 // Perfil do cliente, pensado para caber numa tela de celular sem rolar: quem sou, meu endereco, meu ultimo pedido (pedir de novo),
 // minha fidelidade e o botao "Lojas" (todas as lojas abertas agora, sem categoria). Entra so com o telefone, sem validacao
@@ -241,6 +242,8 @@ const PerfilPage: React.FC = () => {
                                     <p className="text-[13px] text-[#CFC7D6] leading-tight">Você tem <b className="text-[#F7EFE4]">{pontos ?? 0} {pontos === 1 ? 'ponto' : 'pontos'}</b></p>
                                 </div>
                             </div>
+
+                            <ConviteDoCliente telefone={telefone} />
                         </section>
                     )}
 

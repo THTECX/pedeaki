@@ -3,6 +3,7 @@ import { updateStoreSubscription } from '../../services/supabaseService';
 import { tipoDaLoja, ROTULO_DO_TIPO } from '../../services/recursos';
 import { usePlataforma } from './dados';
 import { ImpulsoConfig } from './ImpulsoConfig';
+import { IndicacoesDosClientes } from './IndicacoesDosClientes';
 import { PaginaInicialConfig } from './PaginaInicialConfig';
 import { FotosDaVitrine } from './FotosDaVitrine';
 
@@ -30,6 +31,8 @@ export const ShoppingSecao: React.FC = () => {
             <FotosDaVitrine onMudou={() => window.dispatchEvent(new Event('pedeaki:fotos-vitrine'))} />
 
             <ImpulsoConfig />
+
+            <IndicacoesDosClientes />
 
             <div className="bg-gray-800 rounded-xl border border-gray-700 overflow-x-auto">
                 <table className="w-full text-left text-sm">

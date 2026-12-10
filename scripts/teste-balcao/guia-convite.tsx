@@ -1,0 +1,32 @@
+// Guia de instalação da impressora e convite do cliente.  node scripts/teste-balcao/guia-convite.build.cjs && node scripts/teste-balcao/guia-convite.cjs
+import { JSDOM } from 'jsdom';
+const dom = new JSDOM('<div id="a"></div><div id="b"></div>', { url: 'https://pedeaki.tecx.pro/casa/admin' });
+const g = globalThis as any;
+g.window = dom.window; g.document = dom.window.document; g.localStorage = dom.window.localStorage; g.Event = dom.window.Event;
+Object.defineProperty(g, 'navigator', { value: dom.window.navigator, configurable: true });
+let ligado = false;
+g.fetch = async (u: string) => { if (ligado && u.includes(':5055')) return new Response('{"agent":"impressora-pedeaki","version":"1.0.0"}'); throw new Error('desligado'); };
+let ok = 0, falhas = 0;
+const conferir = (n: string, c: any, e?: any) => { if (c) ok++; else { falhas++; console.log('FALHOU:', n, e ?? ''); } };
+const dormir = (ms: number) => new Promise(r => setTimeout(r, ms));
+(async () => {
+    const React = (await import('react')).default;
+    const { createRoot } = await import('react-dom/client');
+    const { GuiaDaImpressora } = await import('../../src/components/GuiaDaImpressora');
+    const { ConviteDoCliente } = await import('../../src/components/ConviteDoCliente');
+    let avisou = false; dom.window.addEventListener('pedeaki-conferir-vigia', () => { avisou = true; });
+    createRoot(document.getElementById('a')!).render(React.createElement(GuiaDaImpressora, { onFechar: () => {} }));
+    await dormir(3600);
+    const a = () => document.getElementById('a')!.textContent || '';
+    conferir('espera a impressora', a().includes('Esperando a impressora ligar'), a());
+    ligado = true; await dormir(3600);
+    conferir('confirma quando liga', a().includes('Impressora instalada!') && avisou, a());
+    g.banco = { chamadas: [], respostas: { meu_codigo_indicacao: { ok: true, codigo: 'ANA1234', indicados: 2, confirmados: 1 } } };
+    createRoot(document.getElementById('b')!).render(React.createElement(ConviteDoCliente, { telefone: '3291110000' }));
+    await dormir(300);
+    const b = document.getElementById('b')!;
+    conferir('conta os amigos', b.textContent!.includes('2 amigos chegaram · 1 já recebeu'), b.textContent);
+    conferir('convite leva o codigo', decodeURIComponent(b.querySelector('a')!.getAttribute('href')!).includes('?ref=ANA1234'));
+    console.log(`guia-convite: ${ok} OK, ${falhas} falha(s)`);
+    process.exit(falhas ? 1 : 0);
+})();

@@ -29,6 +29,7 @@ import { UpdateManager } from './UpdateManager';
 import { TempoDePreparoLoja } from './TempoDePreparoLoja';
 import { VigiaImpressora } from './VigiaImpressora';
 import { arquivoDoVigia, podeTerVigia } from '../services/agenteImpressao';
+import { GuiaDaImpressora } from './GuiaDaImpressora';
 
 interface SettingsTabProps {
     settings: Settings;
@@ -43,6 +44,7 @@ interface SettingsTabProps {
 
 export const SettingsTab: React.FC<SettingsTabProps> = ({ settings, categories, menuItems = [], onSave, installPrompt, onInstall }) => {
     const [formData, setFormData] = useState(settings);
+    const [guiaImpressora, setGuiaImpressora] = useState(false);
     // Checkout rápido (V2): preferência POR COMPUTADOR (localStorage), aplicada na hora.
     const [checkoutRapido, setCheckoutRapido] = useState(checkoutRapidoAtivo());
     const [loading, setLoading] = useState(false);
@@ -297,6 +299,7 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({ settings, categories, 
                         )}
                     </div>
 
+                    {guiaImpressora && <GuiaDaImpressora onFechar={() => setGuiaImpressora(false)} />}
                     {podeTerVigia() && !(window as any).electron && (
                         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-white/10 rounded-xl p-4">
                             <div>
@@ -306,6 +309,7 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({ settings, categories, 
                             <a
                                 href={arquivoDoVigia()}
                                 download
+                                onClick={() => setGuiaImpressora(true)}
                                 className="px-6 py-3 bg-white text-orange-600 rounded-xl font-black shadow-lg hover:bg-orange-50 text-center whitespace-nowrap"
                             >
                                 BAIXAR IMPRESSORA
