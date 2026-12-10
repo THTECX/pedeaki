@@ -1,7 +1,7 @@
 {
   "name": "pedeaki",
   "private": true,
-  "version": "1.1.2",
+  "version": "1.2.0",
   "description": "Pede Aqui: delivery, pedidos pelo celular e PDV para lojas",
   "author": "TECX SISTEMAS",
   "main": "main.js",

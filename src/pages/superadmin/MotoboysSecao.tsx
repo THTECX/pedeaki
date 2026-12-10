@@ -13,6 +13,8 @@ interface Motoboy {
 interface Repasse { id: string; valor: number; status: 'pendente' | 'enviando' | 'pago'; criado_em: string; pago_em: string | null; observacao: string | null; motoboy_id: string; ultimo_erro?: string | null; tentativas?: number }
 interface Entrega { id: string; order_id: string; store_id: string; motoboy_id: string | null; status: string; frete: number; motivo: string | null; bloqueada: boolean; tentativas: number; criada_em: string }
 
+interface Nota { id: string; motoboy_id: string; nota: number; nota_comentario: string | null; avaliada_em: string }
+
 const campo = 'w-full bg-gray-700 border-gray-600 rounded-lg p-2 text-white text-sm';
 const ROTULO: Record<string, string> = { prevista: 'Prevista', disponivel: 'Disponível', aceita: 'Aceita', retirada: 'A caminho', entregue: 'Entregue', cancelada: 'Cancelada', frustrada: 'Frustrada' };
 
@@ -21,6 +23,7 @@ export const MotoboysSecao: React.FC = () => {
     const [motoboys, setMotoboys] = useState<Motoboy[]>([]);
     const [repasses, setRepasses] = useState<Repasse[]>([]);
     const [entregas, setEntregas] = useState<Entrega[]>([]);
+    const [notas, setNotas] = useState<Nota[]>([]);
     const [erro, setErro] = useState('');
     const [carteiraDe, setCarteiraDe] = useState<Motoboy | null>(null);
     const [form, setForm] = useState({ nome: '', telefone: '', senha: '', wallet_id: '' });
@@ -30,16 +33,19 @@ export const MotoboysSecao: React.FC = () => {
             const novo = await supabase.from('motoboys_app').select('id,nome,telefone,wallet_id,ativo,online,online_em,aprovacao,indicado_por,origem,criado_em').order('nome');
             return novo.error ? supabase.from('motoboys_app').select('id,nome,telefone,wallet_id,ativo,online,online_em').order('nome') : novo;
         };
-        const [m, r, e] = await Promise.all([
+        const [m, r, e, n] = await Promise.all([
             buscarMotoboys(),
             supabase.from('repasses_motoboy').select('*').order('criado_em', { ascending: false }).limit(200),
             supabase.from('entregas_app').select('id,order_id,store_id,motoboy_id,status,frete,motivo,bloqueada,tentativas,criada_em').order('criada_em', { ascending: false }).limit(40),
+            // sem o SQL 32 a consulta da erro e a nota apenas nao aparece
+            supabase.from('entregas_app').select('id,motoboy_id,nota,nota_comentario,avaliada_em').not('nota', 'is', null).order('avaliada_em', { ascending: false }).limit(1000),
         ]);
         if (m.error) { setErro('Rode o SQL 18 no Supabase para liberar os motoboys. (' + m.error.message + ')'); return; }
         setErro('');
         setMotoboys((m.data || []) as Motoboy[]);
         setRepasses((r.data || []) as Repasse[]);
         setEntregas((e.data || []) as Entrega[]);
+        setNotas((n.data || []) as Nota[]);
     }, []);
     useEffect(() => { carregar(); const t = setInterval(carregar, 15000); return () => clearInterval(t); }, [carregar]);
 
@@ -49,6 +55,11 @@ export const MotoboysSecao: React.FC = () => {
     const esperando = motoboys.filter(m => m.aprovacao === 'pendente');
     const lista = motoboys.filter(m => m.aprovacao !== 'pendente');
 
+    const notaDe = (id: string) => {
+        const minhas = notas.filter(n => n.motoboy_id === id);
+        return minhas.length ? `★ ${(minhas.reduce((s, n) => s + n.nota, 0) / minhas.length).toFixed(1).replace('.', ',')} (${minhas.length})` : '';
+    };
+    const comentadas = notas.filter(n => n.nota_comentario || n.nota <= 2).slice(0, 20);
     const criar = async () => {
         if (!form.nome.trim() || form.telefone.replace(/\D/g, '').length < 10 || form.senha.length < 4) { alert('Preencha o nome, o telefone com DDD e uma senha de pelo menos 4 caracteres.'); return; }
         const { error } = await supabase.from('motoboys_app').insert({ nome: form.nome.trim(), telefone: form.telefone, senha: form.senha, wallet_id: form.wallet_id.trim() || null });
@@ -147,6 +158,7 @@ export const MotoboysSecao: React.FC = () => {
                         <span className="font-bold text-white">{m.nome}</span>
                         <span className="text-gray-400">{telefoneBonito(m.telefone)}</span>
                         <span className="text-xs text-gray-500">{noAr(m) ? 'online agora' : 'offline'}{m.wallet_id ? ' | com carteira' : ' | sem carteira'}</span>
+                        {notaDe(m.id) && <span className="text-xs font-bold text-orange-300">{notaDe(m.id)}</span>}
                         {!m.ativo && <span className="text-xs text-red-300">{m.aprovacao === 'recusado' ? 'recusado' : 'desativado'}</span>}
                         <span className="flex-1" />
                         <button onClick={() => setCarteiraDe(m)} className="rounded-lg bg-orange-700 px-3 py-1.5 text-xs font-bold text-white">Carteira</button>
@@ -182,6 +194,20 @@ export const MotoboysSecao: React.FC = () => {
                 })}
                 {pendentes.length === 0 && <p className="text-sm text-gray-500">Nada a pagar.</p>}
             </section>
+
+            {comentadas.length > 0 && (
+                <section className="space-y-2">
+                    <h2 className="font-bold text-white">Avaliações com comentário ou nota baixa</h2>
+                    {comentadas.map(n => (
+                        <div key={n.id} className="flex flex-wrap items-center gap-3 rounded-lg bg-gray-800 p-3 text-sm">
+                            <span className={`font-bold ${n.nota <= 2 ? 'text-red-300' : 'text-orange-300'}`}>★ {n.nota}</span>
+                            <span className="text-white">{nomeMoto(n.motoboy_id)}</span>
+                            <span className="flex-1 text-gray-300">{n.nota_comentario || 'sem comentário'}</span>
+                            <span className="text-xs text-gray-500">{dataHora(n.avaliada_em)}</span>
+                        </div>
+                    ))}
+                </section>
+            )}
 
             <section className="space-y-2">
                 <h2 className="font-bold text-white">Entregas recentes</h2>

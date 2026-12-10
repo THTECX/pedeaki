@@ -9,6 +9,7 @@ import { statusDaLoja } from '../utils/lojaAberta';
 import { telefoneDoAparelho, guardarTelefoneDoAparelho, apagarTelefoneDoAparelho } from '../utils/telefoneCliente';
 import { InstalarApp } from '../components/InstalarApp';
 import { lerTokenMotoboy, guardarTokenMotoboy } from '../utils/motoboySessao';
+import { CodigoEntregaPill } from '../components/CodigoEntregaPill';
 
 // Perfil do cliente, pensado para caber numa tela de celular sem rolar: quem sou, meu endereco, meu ultimo pedido (pedir de novo),
 // minha fidelidade e o botao "Lojas" (todas as lojas abertas agora, sem categoria). Entra so com o telefone, sem validacao
@@ -293,6 +294,8 @@ const PerfilPage: React.FC = () => {
                         </div>
                     </div>
                 )}
+
+                <CodigoEntregaPill />
 
                 <nav className="fixed bottom-0 left-1/2 -translate-x-1/2 w-full max-w-[390px] z-50 bg-[#15121A] border-t border-[#241F2B] px-2 py-1 flex items-center justify-around" style={{ paddingBottom: 'env(safe-area-inset-bottom, 0px)' }}>
                     <Link to="/" className="flex flex-col items-center py-1 text-[#B9B0C2] font-medium"><Home size={20} /><span className="text-[10px] tracking-wider mt-0.5">Início</span></Link>

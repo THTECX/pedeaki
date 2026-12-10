@@ -118,3 +118,4 @@ scripts/teste-balcao/impressao-vigia.cjs
 scripts/teste-balcao/painel-vigia.cjs
 scripts/teste-balcao/stub-painel.ts
 scripts/teste-balcao/admin-impressoras.cjs
+scripts/teste-balcao/avaliacao.cjs

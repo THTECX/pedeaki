@@ -18,6 +18,8 @@ interface Perfil {
     hoje: number; semana: number; mes: number; entregas_mes: number; a_enviar: number; historico: ItemHistorico[];
     // SQL 29: ausentes até o SQL rodar (a tela esconde os dois cartões)
     codigo?: string | null; indicados?: number; entregas_semana?: number;
+    // SQL 32
+    avaliacoes?: number; nota_media?: number | null;
 }
 
 const brl = (v: number) => `R$ ${(Number(v) || 0).toFixed(2).replace('.', ',')}`;
@@ -80,6 +82,14 @@ const MotoboyPerfilPage = () => {
                     </div>
                 )}
                 {perfil && perfil.entregas_semana !== undefined && <MetaDaSemana entregas={perfil.entregas_semana} />}
+                {perfil && perfil.avaliacoes !== undefined && (
+                    <div className="rounded-xl bg-white p-3">
+                        <p className="text-[11px] font-bold uppercase text-gray-500">Sua nota</p>
+                        {perfil.nota_media != null
+                            ? <p className="text-lg font-bold">★ {Number(perfil.nota_media).toFixed(1).replace('.', ',')} <span className="text-xs font-normal text-gray-500">{perfil.avaliacoes} avaliações</span>{Number(perfil.nota_media) >= 4.7 && perfil.avaliacoes >= 10 && <span className="ml-2 rounded-full bg-green-100 px-2 py-0.5 text-xs font-bold text-green-800">Bem avaliado</span>}</p>
+                            : <p className="text-sm text-gray-600">Aparece depois de 5 avaliações de clientes (você tem {perfil.avaliacoes}).</p>}
+                    </div>
+                )}
                 {perfil && perfil.a_enviar > 0 && (
                     <p className="rounded-lg bg-amber-50 p-3 text-sm text-amber-900">{brl(perfil.a_enviar)} a enviar para a sua carteira{perfil.tem_carteira ? ' (sai sozinho em instantes).' : '. Crie a sua carteira para receber direto.'}</p>
                 )}
