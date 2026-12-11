@@ -47,7 +47,23 @@ export const FotosDaVitrine: React.FC<{ onMudou?: () => void }> = ({ onMudou }) 
             await escolherFoto(f, escolher);
             setFotos(l => l!.map(x => (x.id === f.id ? { ...x, situacao: escolher ? 'escolhida' : 'fora' } : x)));
             onMudou?.();
-        } catch (e) { setErro((e as Error).message); }
+        } catch (e) { falhou((e as Error).message); }
+        setOcupado(null);
+    };
+    // o aviso do topo fica fora da tela quando se esta rolando as fotos: avisa tambem por cima de tudo
+    const falhou = (motivo: string) => { setErro(motivo); window.alert(`A foto não foi gravada: ${motivo}`); };
+
+    const porTodas = async (lista: FotoParaEscolher[]) => {
+        const faltam = lista.filter(f => f.situacao !== 'escolhida');
+        if (!faltam.length || !window.confirm(`Pôr ${faltam.length} foto(s) desta loja na vitrine?`)) return;
+        setErro(''); setOcupado('todas');
+        try {
+            for (const f of faltam) {
+                await escolherFoto(f, true);
+                setFotos(l => l!.map(x => (x.id === f.id ? { ...x, situacao: 'escolhida' } : x)));
+            }
+            onMudou?.();
+        } catch (e) { falhou((e as Error).message); }
         setOcupado(null);
     };
 
@@ -79,7 +95,12 @@ export const FotosDaVitrine: React.FC<{ onMudou?: () => void }> = ({ onMudou }) 
             )}
             {porLoja.map(g => (
                 <section key={g.id} className="space-y-1.5">
-                    <h3 className="text-xs font-bold uppercase tracking-wide text-gray-400">{nomeDaLoja(g.id)}</h3>
+                    <div className="flex items-center justify-between gap-2">
+                        <h3 className="text-xs font-bold uppercase tracking-wide text-gray-400">{nomeDaLoja(g.id)}</h3>
+                        {g.fotos.some(f => f.situacao !== 'escolhida') && !semTabela && (
+                            <button onClick={() => porTodas(g.fotos)} disabled={ocupado !== null} className="rounded-full bg-gray-700 px-3 py-1 text-xs font-bold text-gray-200 disabled:opacity-50">Pôr todas</button>
+                        )}
+                    </div>
                     <div className="grid grid-cols-3 gap-2 sm:grid-cols-5 lg:grid-cols-7">
                         {g.fotos.map(f => {
                             const marcada = f.situacao === 'escolhida';
