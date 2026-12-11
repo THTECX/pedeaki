@@ -61,7 +61,7 @@ export const ModalVariacoes: React.FC<{ item: MenuItem; todos: MenuItem[]; onAdd
 
     return (
         <div className="fixed inset-0 bg-black/80 backdrop-blur-md z-[100] flex items-end md:items-center justify-center p-0 md:p-4" onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}>
-            <div className="bg-[#130826] border border-purple-500/30 md:rounded-3xl rounded-t-3xl w-full max-w-lg h-[92vh] md:h-auto md:max-h-[90vh] flex flex-col text-white overflow-hidden" data-testid="modal-variacoes">
+            <div className="pa-janela bg-[#130826] border border-purple-500/30 md:rounded-3xl rounded-t-3xl w-full max-w-lg h-[92vh] md:h-auto md:max-h-[90vh] flex flex-col text-white overflow-hidden" data-testid="modal-variacoes">
                 <div className="flex items-center gap-3 px-4 pt-4 pb-3 border-b border-purple-500/20 shrink-0">
                     {item.image && <img src={item.image} alt="" className="w-12 h-12 rounded-xl object-cover" />}
                     <div className="flex-1 min-w-0">
@@ -166,7 +166,7 @@ export const ModalVariacoes: React.FC<{ item: MenuItem; todos: MenuItem[]; onAdd
                             <button onClick={() => setQuantidade(q => Math.min(99, q + 1))} className="p-3" aria-label="Mais"><Plus size={16} /></button>
                         </div>
                         <button onClick={adicionar} disabled={!!falta} data-testid="adicionar-variacao"
-                            className="flex-1 py-3.5 rounded-2xl font-black bg-emerald-500 hover:bg-emerald-400 text-slate-950 disabled:bg-white/10 disabled:text-white/50">
+                            className="pa-botao flex-1 py-3.5 rounded-2xl font-black bg-emerald-500 hover:bg-emerald-400 text-slate-950 disabled:bg-white/10 disabled:text-white/50">
                             {falta || `Adicionar ${brl(total)}`}
                         </button>
                     </div>

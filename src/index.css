@@ -163,8 +163,35 @@ html.tema-pedeaki body { font-family: 'Space Grotesk', 'Inter', sans-serif; back
 html.tema-pedeaki .rounded-2xl,
 html.tema-pedeaki .rounded-xl,
 html.tema-pedeaki .rounded-lg { border-radius: 6px; }
-/* a janela do produto ainda e a antiga (roxo fixo): vira tinta neutra enquanto nao e refeita */
-html.tema-pedeaki [class*="bg-[#130826]"] { background-color: var(--pa-ink) !important; border-color: rgba(255,255,255,.15) !important; }
+/* Janelas de produto no visual do Pede Aki. Os componentes tambem servem as lojas de mensalidade e o Balcao, entao a
+   troca de cor mora aqui, so dentro do tema do app: .pa-janela na janela e .pa-botao no botao principal. */
+html.tema-pedeaki .pa-janela { background: var(--color-background); color: var(--pa-ink); border-color: var(--pa-line); box-shadow: none; }
+html.tema-pedeaki .pa-janela :is(.text-white, .text-purple-300, .text-purple-400, .text-purple-200, [class*="text-purple-200/"]) { color: var(--pa-ink-soft); }
+html.tema-pedeaki .pa-janela :is(h2, h3, .text-white, .text-lg.font-black) { color: var(--pa-ink); text-shadow: none; filter: none; }
+html.tema-pedeaki .pa-janela h2 { font-family: 'Anton', sans-serif; font-weight: 400; font-size: 1.5rem; letter-spacing: .03em; }
+html.tema-pedeaki .pa-janela :is(.text-amber-400, .text-amber-300, .text-emerald-300) { color: var(--color-primary-dark); text-shadow: none; filter: none; }
+html.tema-pedeaki .pa-janela [class~="from-[#130826]"] { display: none; }
+html.tema-pedeaki .pa-janela :is([class~="bg-[#1a0c33]"], [class~="bg-[#100620]"], [class~="bg-white/5"]) { background: var(--pa-card); box-shadow: none; }
+html.tema-pedeaki .pa-janela [class~="bg-[#130826]"] { background-color: var(--color-surface-hover); }
+html.tema-pedeaki .pa-janela :is([class*="border-purple-"], [class*="border-white/"]) { border-color: var(--pa-line); }
+/* o que esta marcado */
+html.tema-pedeaki .pa-janela :is([class~="bg-orange-500/20"], [class~="bg-purple-500/25"], [class~="bg-purple-500/20"]) { background: color-mix(in srgb, var(--color-primary) 14%, #fff); border-color: var(--color-primary); box-shadow: none; }
+html.tema-pedeaki .pa-janela :is([class~="bg-orange-500"], [class~="bg-purple-500"]) { background-color: var(--color-primary); border-color: var(--color-primary); }
+html.tema-pedeaki .pa-janela :is([class~="bg-orange-500"], [class~="bg-purple-500"]) svg { color: #fff; }
+html.tema-pedeaki .pa-janela textarea { background: var(--pa-card); color: var(--pa-ink); border: 1px solid var(--pa-line); }
+html.tema-pedeaki .pa-janela textarea::placeholder { color: var(--pa-ink-soft); }
+/* o X em cima da foto continua claro sobre escuro */
+html.tema-pedeaki .pa-janela [class~="bg-black/70"] { color: #fff; }
+html.tema-pedeaki .pa-janela .pa-botao { background: var(--color-primary); color: var(--pa-on-primary); border: 0; border-radius: 0; box-shadow: none;
+  font-family: 'Anton', sans-serif; font-weight: 400; text-transform: uppercase; letter-spacing: .08em;
+  clip-path: polygon(10px 0, calc(100% - 10px) 0, 100% 10px, 100% calc(100% - 10px), calc(100% - 10px) 100%, 10px 100%, 0 calc(100% - 10px), 0 10px); }
+html.tema-pedeaki .pa-janela .pa-botao span { color: inherit; }
+html.tema-pedeaki .pa-janela .pa-botao:disabled { background: var(--pa-line); color: var(--pa-ink-soft); opacity: 1; }
+/* passeio de boas-vindas */
+html.tema-pedeaki .introjs-tooltip { border-color: var(--color-primary) !important; animation: none !important; font-family: 'Space Grotesk', sans-serif !important; border-radius: 6px !important; }
+html.tema-pedeaki .introjs-button { background-color: var(--color-primary) !important; color: var(--pa-on-primary) !important; border-radius: 6px !important; }
+html.tema-pedeaki .introjs-progressbar, html.tema-pedeaki .introjs-bullets ul li a.active { background: var(--color-primary) !important; }
+html.tema-pedeaki .introjs-helperLayer { border-color: var(--color-primary) !important; animation: none !important; }
 
 /* Sem ALTURA definida aqui, o h-screen do painel admin nao tem referencia e o
    <body> cresce com o conteudo: a PAGINA INTEIRA passa a rolar, deixando visivel

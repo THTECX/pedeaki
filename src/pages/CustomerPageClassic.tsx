@@ -1674,11 +1674,12 @@ const ItemDetailModal: React.FC<{
     const modoQtdPorSabor = !!item.saboresComQuantidade && !temFluxoDeCalda && relevantAddons.length > 0;
     const unidadesPorSabor = totalUnidadesPorSabor(qtdPorSabor);
 
+    const precoVemDaEscolha = !(Number(item.price) > 0) && relevantAddons.some(a => a.price > 0);
     const hasMandatorySelection = modoQtdPorSabor
         ? unidadesPorSabor === 0
         : temFluxoDeCalda
             ? (!primeiraEtapaTemEscolha || !caldaEscolhida)
-            : false;
+            : precoVemDaEscolha && !selectedAddons.some(a => a.price > 0);
 
     const handleAddToCart = () => {
         if (hasMandatorySelection) {
@@ -1707,7 +1708,7 @@ const ItemDetailModal: React.FC<{
             className="fixed inset-0 bg-black/80 backdrop-blur-md z-[100] flex items-center justify-center p-0 md:p-4 animate-fade-in" 
             onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}
         >
-            <div className="bg-[#130826] border border-purple-500/30 md:rounded-3xl w-full max-w-lg overflow-hidden shadow-[0_0_50px_rgba(0,0,0,0.9)] animate-fade-in-up h-full md:h-auto md:max-h-[90vh] flex flex-col text-white">
+            <div className="pa-janela bg-[#130826] border border-purple-500/30 md:rounded-3xl w-full max-w-lg overflow-hidden shadow-[0_0_50px_rgba(0,0,0,0.9)] animate-fade-in-up h-full md:h-auto md:max-h-[90vh] flex flex-col text-white">
                 <div className="relative h-48 md:h-64 shrink-0 bg-black/40">
                     <img src={item.image || 'https://via.placeholder.com/400x200?text=Sem+Imagem'} alt={item.name} className="w-full h-full object-cover" />
                     <button 
@@ -1904,7 +1905,7 @@ const ItemDetailModal: React.FC<{
                                 <div className="space-y-3">
                                     <h3 className="text-xs font-black text-purple-300 uppercase tracking-widest flex items-center justify-between">
                                         <span>Adicionais</span>
-                                        <span className="text-[10px] text-purple-400 font-bold uppercase">(opcional)</span>
+                                        <span className="text-[10px] text-purple-400 font-bold uppercase">{precoVemDaEscolha ? '(escolha pelo menos 1)' : '(opcional)'}</span>
                                     </h3>
                                     <div className="grid grid-cols-1 gap-2">
                                         {adicionaisPagos.map(addon => {
@@ -1946,7 +1947,7 @@ const ItemDetailModal: React.FC<{
                         equivalente em CustomerPageModern.tsx. */}
                     {hasMandatorySelection && (
                         <div className="mb-3 p-2 bg-amber-500/20 border border-amber-500/50 rounded-xl text-center text-xs font-bold text-amber-300 animate-pulse flex items-center justify-center gap-2">
-                            {modoQtdPorSabor ? 'Escolha a quantidade de pelo menos 1 sabor' : (!primeiraEtapaTemEscolha ? 'Escolha uma opção para continuar' : 'Escolha a calda para continuar')}
+                            {modoQtdPorSabor ? 'Escolha a quantidade de pelo menos 1 sabor' : (!temFluxoDeCalda || !primeiraEtapaTemEscolha ? 'Escolha uma opção para continuar' : 'Escolha a calda para continuar')}
                         </div>
                     )}
                     <div className="flex items-center gap-4 mb-3">
@@ -1979,7 +1980,7 @@ const ItemDetailModal: React.FC<{
                     <button 
                         onClick={handleAddToCart} 
                         disabled={hasMandatorySelection}
-                        className={`w-full py-4 font-black rounded-xl text-base uppercase tracking-widest transition-all shadow-xl flex items-center justify-center gap-3 ${
+                        className={`pa-botao w-full py-4 font-black rounded-xl text-base uppercase tracking-widest transition-all shadow-xl flex items-center justify-center gap-3 ${
                             hasMandatorySelection 
                                 ? 'bg-gray-800 text-gray-400 cursor-not-allowed border border-gray-700 opacity-70' 
                                 : 'bg-gradient-to-r from-orange-500 via-amber-500 to-purple-600 hover:brightness-110 active:scale-[0.98] text-white shadow-orange-500/20'
