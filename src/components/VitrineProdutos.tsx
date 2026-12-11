@@ -55,9 +55,9 @@ const Cabecalho = () => (
     </div>
 );
 
-/** Formato escolhido no Super Admin: 'faixa' (um quadro largo) ou 'dois' (dois quadros quadrados lado a lado). */
+/** Formato escolhido no Super Admin: 'faixa' (um quadro largo) ou 'dois' (dois quadros em pé lado a lado). */
 export const VitrineProdutos: React.FC<Props & { formato: 'faixa' | 'dois' }> = ({ formato, ...p }) =>
-    formato === 'dois' && p.itens.length >= 3 ? <VitrineDupla {...p} /> : <VitrineFaixa {...p} />;
+    formato === 'dois' && p.itens.length >= 2 ? <VitrineDupla {...p} /> : <VitrineFaixa {...p} />;
 
 const VitrineFaixa: React.FC<Props> = ({ itens, lojas, movimento }) => {
     const [atual, setAtual] = useState(0);
@@ -160,7 +160,7 @@ const Animacoes = () => <style>{`
 `}</style>;
 
 /**
- * Dois quadros quadrados lado a lado. Cada lado tem a sua fila (produtos alternados da sequência, que já vem
+ * Dois quadros em pé lado a lado. Cada lado tem a sua fila (produtos alternados da sequência, que já vem
  * uma loja por vez, então os dois lados mostram lojas diferentes). O lado esquerdo troca, 2 s depois o direito.
  * Tocar no quadro abre a loja; arrastar passa aquele lado; segurar pausa os dois.
  */
@@ -170,10 +170,10 @@ const VitrineDupla: React.FC<Props> = ({ itens, lojas, movimento }) => {
     const lista = itens.filter(p => !falhas.has(String(p.id)));
     // Os dois lados andam na mesma sequência de 2 em 2: o esquerdo nas posições 0, 2, 4..., o direito em 1, 3, 5...
     // Como a sequência já vem uma loja por vez, os lados mostram lojas diferentes; com total ímpar eles se alternam
-    // sem nunca mostrar o mesmo produto. Com menos de 3 usa o quadro largo, que continua trocando.
-    const passo = 2;
+    // sem nunca mostrar o mesmo produto. Com 2 fotos cada quadro fica com a sua; só com 1 usa o quadro largo.
+    const passo = lista.length > 2 ? 2 : 0;
     const falhou = useCallback((id: string | number) => setFalhas(f => new Set(f).add(String(id))), []);
-    if (lista.length < 3) return <VitrineFaixa itens={lista} lojas={lojas} movimento={movimento} />;
+    if (lista.length < 2) return <VitrineFaixa itens={lista} lojas={lojas} movimento={movimento} />;
     return (
         <section className="flex flex-col gap-2">
             <Cabecalho />
@@ -210,7 +210,7 @@ const QuadroLado: React.FC<Props & { inicio: number; passo: number; atraso: numb
     const rodando = comecou && !pausado;
     return (
         <Link to={loja ? `/${loja.slug}` : '#'} style={corte(12)} aria-label={`${p.name}${loja ? ` na ${loja.name}` : ''}`}
-            className="relative block aspect-square bg-black overflow-hidden select-none touch-pan-y"
+            className="relative block aspect-[3/4] bg-black overflow-hidden select-none touch-pan-y"
             onClick={e => { if (arrastou.current) { e.preventDefault(); arrastou.current = false; } }}
             onTouchStart={e => { toqueX.current = e.touches[0].clientX; arrastou.current = false; }}
             onTouchEnd={e => {

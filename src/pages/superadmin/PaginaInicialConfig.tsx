@@ -52,7 +52,7 @@ export const PaginaInicialConfig: React.FC = () => {
                 <div className={`rounded-lg bg-gray-900/60 p-3 ${cfg.versao === 'A' || !cfg.vitrine ? 'opacity-40' : ''}`}>
                     <b className="block text-sm text-white">Formato da vitrine</b>
                     <div className="mt-2 grid gap-2 sm:grid-cols-2">
-                        {([['faixa', '1 faixa larga', 'Um produto por vez, largo. Foto quadrada sai bem cortada.'], ['dois', '2 quadros', 'Dois produtos lado a lado, quadrados, trocando um de cada vez. A foto entra quase inteira.']] as const).map(([v, t, d]) => (
+                        {([['faixa', '1 faixa larga', 'Um produto por vez, largo. Foto quadrada sai bem cortada.'], ['dois', '2 quadros', 'Dois produtos lado a lado, em pé, trocando um de cada vez. Corta um pouco as laterais da foto.']] as const).map(([v, t, d]) => (
                             <label key={v} className={`cursor-pointer rounded-lg border-2 p-2.5 ${cfg.formato === v ? 'border-orange-500 bg-orange-500/10' : 'border-gray-700'}`}>
                                 <span className="flex items-center gap-2">
                                     <input type="radio" name="formato-vitrine" className="accent-orange-500" checked={cfg.formato === v} disabled={cfg.versao === 'A' || !cfg.vitrine} onChange={() => setCfg({ ...cfg, formato: v })} />

@@ -49,12 +49,12 @@ export function documentoValido(valor) {
  * Usa a taxa MAIOR do PIX (R$ 1,99) mesmo na promoção, para a plataforma nunca ficar no prejuízo.
  */
 export const TAXA_PIX = 1.99;
-export function contaDoPedido({ total, frete, cond }) {
+export function contaDoPedido({ total, frete, cond, peloApp = false }) {
     total = r2(total);
     const base = r2(total - Math.min(r2(frete), total));
-    const comissao = r2((base * (Number(cond.comissao_pct_propria) || 0)) / 100 + (base > 0 ? Number(cond.comissao_fixa) || 0 : 0));
+    const comissao = r2((base * (Number(peloApp ? cond.comissao_pct_app : cond.comissao_pct_propria) || 0)) / 100 + (base > 0 ? Number(cond.comissao_fixa) || 0 : 0));
     const lojistaPagaATaxa = !!cond.repassa_taxa_pagamento;
-    const repasseLojista = r2(total - comissao - (lojistaPagaATaxa ? TAXA_PIX : 0));
+    const repasseLojista = r2(total - (peloApp ? r2(total - base) : 0) - comissao - (lojistaPagaATaxa ? TAXA_PIX : 0));
     return { total, comissao, taxa: TAXA_PIX, repasseLojista };
 }
 

@@ -24,6 +24,22 @@ export const DeliveryZonesManager: React.FC<Props> = ({ storeId }) => {
         setLoading(false);
     };
 
+    if (zones.some(z => z.pedeaki_bairro_id)) {
+        return (
+            <div className="bg-white dark:bg-gray-800 p-6 rounded-lg shadow-sm border border-gray-200 dark:border-gray-700 mt-6">
+                <h3 className="text-lg font-bold mb-1 text-gray-900 dark:text-gray-100">Bairros e Taxas de Entrega</h3>
+                <p className="text-sm text-gray-500 mb-4">Sua loja usa o motoboy do Pede Aki. Os bairros e os valores são definidos pelo Pede Aki, e o frete vai para o motoboy.</p>
+                <ul className="space-y-1">
+                    {zones.filter(z => z.pedeaki_bairro_id && z.is_active).map(z => (
+                        <li key={z.id} className="flex justify-between text-sm text-gray-800 dark:text-gray-200">
+                            <span>{z.neighborhood_name}</span><span>R$ {Number(z.fee).toFixed(2).replace('.', ',')}</span>
+                        </li>
+                    ))}
+                </ul>
+            </div>
+        );
+    }
+
     const handleAdd = async (e: React.FormEvent) => {
         e.preventDefault();
         if (!newName.trim() || !newFee) return;

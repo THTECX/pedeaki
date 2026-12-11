@@ -581,6 +581,8 @@ export interface DeliveryZone {
   neighborhood_name: string;
   fee: number;
   is_active: boolean;
+  /** Preenchido quando o bairro é a cópia da tabela do Pede Aki (SQL 38): a loja só consulta. */
+  pedeaki_bairro_id?: string | null;
 }
 
 /** Condições financeiras de uma loja de comissão (tabela privada loja_financeiro: só o dono e o administrador leem). */

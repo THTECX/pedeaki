@@ -2,6 +2,7 @@ import React from 'react';
 import { TODOS_OS_RECURSOS, ROTULO_DO_RECURSO, temRecurso } from '../../services/recursos';
 import { VALOR_PADRAO, brl } from './util';
 import { WhatsAppDoPedeAki } from './WhatsAppDoPedeAki';
+import { BairrosDoPedeAki } from './BairrosDoPedeAki';
 
 const TIPOS = [
     { chave: 'comissao', rotulo: 'Comissão', loja: { modelo: 'comissao' as const, plan: null } },
@@ -25,6 +26,8 @@ export const PlataformaSecao: React.FC = () => (
         </div>
 
         <WhatsAppDoPedeAki />
+
+        <BairrosDoPedeAki />
 
         <div className="grid md:grid-cols-3 gap-4">
             <div className="bg-gray-800 rounded-xl border border-gray-700 p-5">

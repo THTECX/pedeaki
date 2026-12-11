@@ -2168,7 +2168,7 @@ const AdminPage = () => {
                         onCancelar={handleCancelarComMotivo}
                         extras={pedidosExtra}
                         onPronto={o => acaoDaEntrega('lojista_pronto', o)}
-                        onEuEntrego={o => { if (window.confirm('Você mesmo vai entregar este pedido? O frete fica com a loja e o motoboy deixa de ser chamado.')) void acaoDaEntrega('lojista_eu_entrego', o); }}
+                        onEuEntrego={o => { if (window.confirm('Você mesmo vai entregar este pedido? O motoboy deixa de ser chamado e o Pede Aki te repassa o frete depois.')) void acaoDaEntrega('lojista_eu_entrego', o); }}
                     />
                 )}
 
