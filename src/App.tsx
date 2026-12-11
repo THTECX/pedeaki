@@ -8,6 +8,7 @@ import { StoreProvider, useStore } from './contexts/StoreContext';
 import { CourierProvider } from './contexts/CourierContext';
 import BootCheckModal from './components/BootCheckModal';
 
+import { atualizarEReiniciar, ehArquivoDeVersaoAntiga, recuperarDeVersaoAntiga } from './pwa';
 const AdminPage = lazy(() => import('./pages/AdminPage'));
 const LoginPage = lazy(() => import('./pages/LoginPage'));
 const CourierPage = lazy(() => import('./pages/CourierPage'));
@@ -128,9 +129,20 @@ class ErrorBoundary extends React.Component<{ children: React.ReactNode }, { has
 
   componentDidCatch(error: any, errorInfo: any) {
     console.error("Uncaught error in React Component:", error, errorInfo);
+    if (ehArquivoDeVersaoAntiga(error)) recuperarDeVersaoAntiga();
   }
 
   render() {
+    if (this.state.hasError && ehArquivoDeVersaoAntiga(this.state.error)) {
+      return (
+        <div className="flex flex-col items-center justify-center gap-4 min-h-screen bg-gray-900 text-white p-6 text-center">
+          <p className="text-lg font-bold">Atualizando para a versão nova...</p>
+          <p className="text-sm text-gray-400">Se não sair desta tela, confira a internet e toque abaixo.</p>
+          <button onClick={() => void atualizarEReiniciar()} className="px-6 py-3 bg-orange-600 text-white font-bold rounded-xl">Atualizar agora</button>
+        </div>
+      );
+    }
+
     if (this.state.hasError) {
       return (
         <div className="flex flex-col items-center justify-center min-h-screen bg-gray-900 text-white p-6 text-center">
