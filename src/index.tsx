@@ -12,6 +12,9 @@ import { aplicarManifestoPeloEndereco } from './utils/adminManifest';
 // Link de indicação de motoboy (?ref=CODIGO): guarda o código antes de o roteador mexer no endereço.
 capturarRefDaUrl();
 
+// O navegador oferece a instalacao uma vez, logo no inicio: guarda o convite para o botao de instalar do painel usar depois.
+window.addEventListener('beforeinstallprompt', (e: any) => { e.preventDefault(); (window as any).deferredPrompt = e; });
+
 // App do painel instalado: o manifesto da loja precisa estar no lugar antes de o Chrome olhar.
 aplicarManifestoPeloEndereco();
 

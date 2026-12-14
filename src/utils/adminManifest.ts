@@ -30,12 +30,16 @@ export function manifestoDoPainel(origem: string, loja: LojaDoPainel) {
     };
 }
 
+// Decisao de 14/12/2026: um app so (o Pede Aki). O painel nao instala mais um app separado por loja; quem abre o app
+// instalado ja logado como lojista e levado ao painel (PortaDoAppInstalado, em App.tsx). Mude para true para voltar ao app por loja.
+const PAINEL_COM_APP_PROPRIO = false;
+
 const ehExe = () => !!(window as any).electron || window.location.protocol === 'file:';
 let enderecoAtual = '';
 let manifestoOriginal: string | null = null;
 
 export function aplicarManifestoDoPainel(loja: LojaDoPainel) {
-    if (ehExe()) return;
+    if (ehExe() || !PAINEL_COM_APP_PROPRIO) return;
     let link = document.querySelector<HTMLLinkElement>('link[rel="manifest"]');
     if (!link) {
         link = document.createElement('link');

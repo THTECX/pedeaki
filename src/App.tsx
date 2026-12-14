@@ -9,6 +9,7 @@ import { CourierProvider } from './contexts/CourierContext';
 import BootCheckModal from './components/BootCheckModal';
 
 import { atualizarEReiniciar, ehArquivoDeVersaoAntiga, recuperarDeVersaoAntiga } from './pwa';
+import { PortaDoAppInstalado } from './components/PortaDoAppInstalado';
 const AdminPage = lazy(() => import('./pages/AdminPage'));
 const LoginPage = lazy(() => import('./pages/LoginPage'));
 const CourierPage = lazy(() => import('./pages/CourierPage'));
@@ -212,6 +213,7 @@ const App: React.FC = () => {
         <Router>
           <StoreProvider>
             <Suspense fallback={loadingSpinner}>
+              <PortaDoAppInstalado />
               <Routes>
                 {/* 
                   If accessed via subdomain (e.g. minhaloja.domain.com), the store is loaded in context.
